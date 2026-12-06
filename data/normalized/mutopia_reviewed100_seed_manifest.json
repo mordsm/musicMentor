@@ -1,0 +1,168 @@
+{
+  "entries": [
+    {
+      "cache_path": "data\\cache\\5cc1f98265ee9d1adbe7620551f162283e417dda.mid",
+      "checksum_sha256": "dbfcd729ac4f644e5f9a20242fc8c8f98a2f85a2e657c76bb17ddd1cf8b5366a",
+      "composer": "Anonymous",
+      "entry_id": "dundee",
+      "indexed_melody_ids": [
+        "mutopia:dundee:5cc1f98265ee9d1adbe7620551f162283e417dda.mid"
+      ],
+      "message": null,
+      "ngram_count": 107,
+      "note_count": 110,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/Anonymous/dundee/dundee.mid",
+      "status": "indexed",
+      "title": "Dundee (hymntune)"
+    },
+    {
+      "cache_path": "data\\cache\\9e5783251321e67fadc093c7024125433f37b3b0.mid",
+      "checksum_sha256": "c00bd3735851b789dc8d0ed6a4cab728477840fa7ac931469a4afea4c494cbdf",
+      "composer": "Anonymous",
+      "entry_id": "ellacombe",
+      "indexed_melody_ids": [
+        "mutopia:ellacombe:9e5783251321e67fadc093c7024125433f37b3b0.mid"
+      ],
+      "message": null,
+      "ngram_count": 203,
+      "note_count": 206,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/Anonymous/ellacombe/ellacombe.mid",
+      "status": "indexed",
+      "title": "Ellacombe (hymntune)"
+    },
+    {
+      "cache_path": "data\\cache\\85eae889ea493b4dd7f24cfbc2439a537899802d.mid",
+      "checksum_sha256": "5bd1b1afdf9f2a5df31e531955169b90ce07a898f9a4c44e67192ee4350a1993",
+      "composer": "Anonymous",
+      "entry_id": "new-britain",
+      "indexed_melody_ids": [
+        "mutopia:new-britain:85eae889ea493b4dd7f24cfbc2439a537899802d.mid"
+      ],
+      "message": null,
+      "ngram_count": 123,
+      "note_count": 126,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/Anonymous/new_britain/new_britain.mid",
+      "status": "indexed",
+      "title": "New Britain (hymntune)"
+    },
+    {
+      "cache_path": "data\\cache\\ab00b90084058ca36dbf05db9dd28ce381a3593c.mid",
+      "checksum_sha256": "558579c9eed6875eede286ec8ab7bac4e0aa15d4297bbc7ab68c12b9c94f5b64",
+      "composer": "Anonymous",
+      "entry_id": "von-himmel-hoch",
+      "indexed_melody_ids": [
+        "mutopia:von-himmel-hoch:ab00b90084058ca36dbf05db9dd28ce381a3593c.mid"
+      ],
+      "message": null,
+      "ngram_count": 169,
+      "note_count": 172,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/Anonymous/von_himmel_hoch/von_himmel_hoch.mid",
+      "status": "indexed",
+      "title": "Von Himmel Hoch (hymntune)"
+    },
+    {
+      "cache_path": "data\\cache\\bb4c3bd6658d99d22cdaadf7c3878f2687e2b654.mid",
+      "checksum_sha256": "540583eb758104f236da67597041523faf86a4761c7698b9c79bca88a6777f5d",
+      "composer": "W. B. Bradbury",
+      "entry_id": "bradbury",
+      "indexed_melody_ids": [
+        "mutopia:bradbury:bb4c3bd6658d99d22cdaadf7c3878f2687e2b654.mid"
+      ],
+      "message": null,
+      "ngram_count": 243,
+      "note_count": 246,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/BradburyWB/bradbury/bradbury.mid",
+      "status": "indexed",
+      "title": "Bradbury (hymntune)"
+    },
+    {
+      "cache_path": "data\\cache\\10abc560e23109bb7dd25d8f3adea0ff04c7b1db.mid",
+      "checksum_sha256": "edb74ef6a67545a8e5a959d03e8e271077dbe8864a69cd1b8e680543e216f09c",
+      "composer": "W. B. Bradbury",
+      "entry_id": "he-leadeth-me",
+      "indexed_melody_ids": [
+        "mutopia:he-leadeth-me:10abc560e23109bb7dd25d8f3adea0ff04c7b1db.mid"
+      ],
+      "message": null,
+      "ngram_count": 262,
+      "note_count": 265,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/BradburyWB/he_leadeth_me/he_leadeth_me.mid",
+      "status": "indexed",
+      "title": "He Leadeth Me (hymntune)"
+    },
+    {
+      "cache_path": "data\\cache\\46cb1c218990454d3a8b7cc0d326bd66beb22f84.mid",
+      "checksum_sha256": "c5a044dc3ae3edf047b23907336dddc5ae0de4b8529672785283a77f9dd39a2f",
+      "composer": "W. B. Bradbury",
+      "entry_id": "woodworth",
+      "indexed_melody_ids": [
+        "mutopia:woodworth:46cb1c218990454d3a8b7cc0d326bd66beb22f84.mid"
+      ],
+      "message": null,
+      "ngram_count": 139,
+      "note_count": 142,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/BradburyWB/woodworth/woodworth.mid",
+      "status": "indexed",
+      "title": "Woodworth (hymntune)"
+    },
+    {
+      "cache_path": "data\\cache\\5bbd8c9b38f90bb32f4d9b4d7020c0a2b3d2b6be.mid",
+      "checksum_sha256": "45908040246ba48da3244679674fcf87fa29cce0fb2cc304dc3fb9bc7444014d",
+      "composer": "W. Croft",
+      "entry_id": "st-anne",
+      "indexed_melody_ids": [
+        "mutopia:st-anne:5bbd8c9b38f90bb32f4d9b4d7020c0a2b3d2b6be.mid"
+      ],
+      "message": null,
+      "ngram_count": 101,
+      "note_count": 104,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/CroftW/st_anne/st_anne.mid",
+      "status": "indexed",
+      "title": "St. Anne (hymntune)"
+    },
+    {
+      "cache_path": "data\\cache\\7172e4ce11d3dfa7a25289d4398889e2f8372cf1.mid",
+      "checksum_sha256": "fbeebdd662b3a11caae862509b7b1fcc02b1f0e735bdb87ccf0b078409f0842b",
+      "composer": "J. Cruger",
+      "entry_id": "jesus-meine-zuversicht",
+      "indexed_melody_ids": [
+        "mutopia:jesus-meine-zuversicht:7172e4ce11d3dfa7a25289d4398889e2f8372cf1.mid"
+      ],
+      "message": null,
+      "ngram_count": 170,
+      "note_count": 173,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/CrugerJ/Jesus_meine_zuversicht/Jesus_meine_zuversicht.mid",
+      "status": "indexed",
+      "title": "Jesus, meine Zuversicht (hymntune)"
+    },
+    {
+      "cache_path": "data\\cache\\05aaea96d85f1d29661e7621d0109d37d9d0b5f6.mid",
+      "checksum_sha256": "d2e2b9a397710f8cb6e43a464569e197a184de821c60afa94f4809bf3bf304b9",
+      "composer": "C. J. Dickinson",
+      "entry_id": "agape",
+      "indexed_melody_ids": [
+        "mutopia:agape:05aaea96d85f1d29661e7621d0109d37d9d0b5f6.mid"
+      ],
+      "message": null,
+      "ngram_count": 133,
+      "note_count": 136,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/DickinsonCJ/agape/agape.mid",
+      "status": "indexed",
+      "title": "Agape (hymntune)"
+    }
+  ],
+  "entry_count": 10,
+  "generated_at": "2026-08-12T18:12:59.998666+00:00",
+  "indexed_count": 10,
+  "source_id": "mutopia"
+}

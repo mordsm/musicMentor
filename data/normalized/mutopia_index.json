@@ -1,0 +1,195 @@
+{
+  "entries": [
+    {
+      "composer": "Traditional",
+      "melody_id": "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid",
+      "metadata": {
+        "source_metadata": {
+          "attribution": "Mutopia Project: Amazing Grace, Traditional",
+          "collection": "Traditional/amazing-mutopia",
+          "composer": "Traditional",
+          "license": "Creative Commons Attribution-ShareAlike 3.0 via Mutopia Project",
+          "rights_status": "open",
+          "source_name": "Mutopia Project",
+          "source_path": "data\\cache\\4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid",
+          "source_type": "network",
+          "source_url": "https://www.mutopiaproject.org/ftp/Traditional/amazing-mutopia/amazing-mutopia.mid",
+          "work_title": "Amazing Grace"
+        },
+        "source_path": "data\\cache\\4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid",
+        "source_url": "https://www.mutopiaproject.org/ftp/Traditional/amazing-mutopia/amazing-mutopia.mid"
+      },
+      "ngram_count": 112,
+      "note_count": 115,
+      "pitch_fingerprint": "58-63-68-63-62-63-68-67-65-63-68-67-68-67-68-67-65-56-63-56-62-63-68-60-63-60-56-60-56-58-68-58-63-68-63-62-63-68-67-65-63-68-67-68-67-68-67-65-67-70-68-70-68-70-56-63-56-70-67-70-70-68-70-67-65-63-68-67-68-67-68-67-65-56-63-56-62-63-68-60-63-60-56-60-56-58-68-58-63-68-63-62-63-68-67-65-63-68-67-68-67-68-67-65-56-63-56-62-63-62-63-68-63-62-63",
+      "source": "mutopia",
+      "source_metadata": {
+        "attribution": "Mutopia Project: Amazing Grace, Traditional",
+        "collection": "Traditional/amazing-mutopia",
+        "composer": "Traditional",
+        "license": "Creative Commons Attribution-ShareAlike 3.0 via Mutopia Project",
+        "rights_status": "open",
+        "source_name": "Mutopia Project",
+        "source_path": "data\\cache\\4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid",
+        "source_type": "network",
+        "source_url": "https://www.mutopiaproject.org/ftp/Traditional/amazing-mutopia/amazing-mutopia.mid",
+        "work_title": "Amazing Grace"
+      },
+      "title": "Amazing Grace"
+    }
+  ],
+  "melody_count": 1,
+  "ngram_index": {
+    "-1,-2,-2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-1,-2,-9": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-1,-2,2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-1,1,-1": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-1,1,5": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-10,5,5": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-14,7,-7": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-2,-2,5": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-2,-9,7": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-2,2,-14": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-2,2,-2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-2,2,-3": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-2,2,3": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-2,5,-1": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-3,-2,-2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-3,-4,4": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-3,3,0": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-4,2,10": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-4,4,-4": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-5,-1,1": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-7,14,-3": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-7,6,1": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-8,3,-3": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "-9,7,-7": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "0,-2,2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "1,-1,-2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "1,-1,1": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "1,5,-1": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "1,5,-5": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "1,5,-8": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "10,-10,5": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "14,-3,3": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "2,-14,7": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "2,-2,2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "2,-3,-2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "2,10,-10": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "2,3,-2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "3,-2,2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "3,-3,-4": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "3,0,-2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "4,-4,2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "5,-1,-2": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "5,-1,1": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "5,-5,-1": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "5,-8,3": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "5,5,-5": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "6,1,-1": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "6,1,5": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "7,-7,14": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ],
+    "7,-7,6": [
+      "mutopia:amazing-mutopia:4d372b7501c7cecbeb867c16ba59f03be8cd8b55.mid"
+    ]
+  },
+  "quality_issues": []
+}

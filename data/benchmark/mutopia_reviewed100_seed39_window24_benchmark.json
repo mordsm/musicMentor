@@ -1,0 +1,32 @@
+{
+  "ambiguous_query_count": 0,
+  "candidate_count": 69,
+  "candidate_sources": {
+    "fixture": 30,
+    "mutopia": 39
+  },
+  "failures": [
+    {
+      "expected_melody_id": "mutopia:to-god-be-the-glory:1dc750c038f48ed7bc162c65303ac152dfaf8955.mid",
+      "expected_rank": null,
+      "expected_score": null,
+      "expected_title": "To God be the Glory",
+      "failure_type": "RETRIEVAL_OR_MATCHING_FAILURE",
+      "mutation_type": "query_window",
+      "query_id": "mutopia:to-god-be-the-glory:1dc750c038f48ed7bc162c65303ac152dfaf8955.mid_window_0_24",
+      "score_gap": null,
+      "top_match_id": "fixture_015",
+      "top_match_title": "Triad Ladder",
+      "top_score": 0.4424
+    }
+  ],
+  "mean_latency_ms": 131.1374,
+  "mean_rank": 1.0,
+  "query_count": 39,
+  "query_sources": {
+    "mutopia": 39
+  },
+  "top1_accuracy": 0.9744,
+  "top1_misses": 1,
+  "top5_accuracy": 0.9744
+}

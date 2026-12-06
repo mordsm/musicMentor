@@ -1,0 +1,2 @@
+"""MusicMentor modular monolith package."""
+

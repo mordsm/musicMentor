@@ -1,0 +1,72 @@
+{
+  "entries": [
+    {
+      "cache_path": "data\\cache\\ba3c0ed95d4e3d3b134045aadb8b8480c2e1e277.mid",
+      "checksum_sha256": "09d4a33ac39f9429f3fdf3a45377a7010b36a1f501194b2dba10e91e45d51a0d",
+      "composer": "W. H. Doane",
+      "entry_id": "near-the-cross",
+      "indexed_melody_ids": [
+        "mutopia:near-the-cross:ba3c0ed95d4e3d3b134045aadb8b8480c2e1e277.mid"
+      ],
+      "message": null,
+      "ngram_count": 193,
+      "note_count": 196,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/DoaneWH/NearTheCross/NearTheCross.mid",
+      "status": "indexed",
+      "title": "Near the Cross"
+    },
+    {
+      "cache_path": "data\\cache\\1dc750c038f48ed7bc162c65303ac152dfaf8955.mid",
+      "checksum_sha256": "6eefdb79efd13e25663159aee6e6101279b804c9e9711140cba1354d7f931803",
+      "composer": "W. H. Doane",
+      "entry_id": "to-god-be-the-glory",
+      "indexed_melody_ids": [
+        "mutopia:to-god-be-the-glory:1dc750c038f48ed7bc162c65303ac152dfaf8955.mid"
+      ],
+      "message": null,
+      "ngram_count": 658,
+      "note_count": 661,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/DoaneWH/ToGodBeTheGlory/ToGodBeTheGlory.mid",
+      "status": "indexed",
+      "title": "To God be the Glory"
+    },
+    {
+      "cache_path": "data\\cache\\c1c302cf261ccfca3d2af975634a1eb507803809.mid",
+      "checksum_sha256": "2730f3841a04cc826796fdbbb074f3db4fddcfbc4d99fa880c3d67d076d717b8",
+      "composer": "W. H. Doane",
+      "entry_id": "i-am-thine",
+      "indexed_melody_ids": [
+        "mutopia:i-am-thine:c1c302cf261ccfca3d2af975634a1eb507803809.mid"
+      ],
+      "message": null,
+      "ngram_count": 269,
+      "note_count": 272,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/DoaneWH/i_am_Thine_o_Lord/i_am_Thine_o_Lord.mid",
+      "status": "indexed",
+      "title": "I Am Thine (hymntune)"
+    },
+    {
+      "cache_path": "data\\cache\\3af24ea77fed54d508fd934d85fcff515bf7a5a2.mid",
+      "checksum_sha256": "286063c6273a874810eadd2f68ccff802b55e96918c45b24839a5bca4cb527b8",
+      "composer": "W. H. Doane",
+      "entry_id": "more-love-to-thee",
+      "indexed_melody_ids": [
+        "mutopia:more-love-to-thee:3af24ea77fed54d508fd934d85fcff515bf7a5a2.mid"
+      ],
+      "message": null,
+      "ngram_count": 154,
+      "note_count": 157,
+      "rights_status": "open",
+      "source_url": "https://www.mutopiaproject.org/ftp/DoaneWH/more_love_to_Thee_o_Christ/more_love_to_Thee_o_Christ.mid",
+      "status": "indexed",
+      "title": "More Love to Thee (hymntune)"
+    }
+  ],
+  "entry_count": 4,
+  "generated_at": "2026-08-12T18:19:02.169562+00:00",
+  "indexed_count": 4,
+  "source_id": "mutopia"
+}

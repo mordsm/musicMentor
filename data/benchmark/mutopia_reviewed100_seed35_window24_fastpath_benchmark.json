@@ -1,0 +1,18 @@
+{
+  "ambiguous_query_count": 0,
+  "candidate_count": 65,
+  "candidate_sources": {
+    "fixture": 30,
+    "mutopia": 35
+  },
+  "failures": [],
+  "mean_latency_ms": 66.1745,
+  "mean_rank": 1.0,
+  "query_count": 35,
+  "query_sources": {
+    "mutopia": 35
+  },
+  "top1_accuracy": 1.0,
+  "top1_misses": 0,
+  "top5_accuracy": 1.0
+}

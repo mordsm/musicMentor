@@ -1,0 +1,98 @@
+{
+  "benchmark": "data/benchmark/mutopia_reviewed25_window24_benchmark.json",
+  "commands": [
+    {
+      "args": [
+        "C:\\Python314\\python.exe",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests"
+      ],
+      "name": "unit_tests"
+    },
+    {
+      "args": [
+        "C:\\Python314\\python.exe",
+        "-m",
+        "compileall",
+        "app",
+        "tests",
+        "tools"
+      ],
+      "name": "compileall"
+    },
+    {
+      "args": [
+        "C:\\Python314\\python.exe",
+        "tools/check_corpus_manifest.py",
+        "data/normalized/mutopia_reviewed25_manifest.json",
+        "--verify-cache"
+      ],
+      "name": "manifest"
+    },
+    {
+      "args": [
+        "C:\\Python314\\python.exe",
+        "tools/corpus_expansion_status.py",
+        "data/normalized/mutopia_reviewed25_manifest.json",
+        "--top5-accuracy",
+        "0.99",
+        "--verify-cache"
+      ],
+      "name": "policy"
+    },
+    {
+      "args": [
+        "C:\\Python314\\python.exe",
+        "tools/check_benchmark_gate.py",
+        "data/benchmark/mutopia_reviewed25_window24_benchmark.json",
+        "--min-top5-accuracy",
+        "0.99",
+        "--max-mean-latency-ms",
+        "100.0",
+        "--max-top1-misses",
+        "0"
+      ],
+      "name": "benchmark_gate"
+    }
+  ],
+  "gate_id": "reviewed25_to_reviewed100",
+  "generated_at": "2026-08-12T18:07:45.847370+00:00",
+  "include_combined_benchmark": false,
+  "manifest": "data/normalized/mutopia_reviewed25_manifest.json",
+  "passed": true,
+  "runs": [
+    {
+      "exit_code": 0,
+      "name": "unit_tests",
+      "passed": true
+    },
+    {
+      "exit_code": 0,
+      "name": "compileall",
+      "passed": true
+    },
+    {
+      "exit_code": 0,
+      "name": "manifest",
+      "passed": true
+    },
+    {
+      "exit_code": 0,
+      "name": "policy",
+      "passed": true
+    },
+    {
+      "exit_code": 0,
+      "name": "benchmark_gate",
+      "passed": true
+    }
+  ],
+  "thresholds": {
+    "max_mean_latency_ms": 100.0,
+    "max_top1_misses": 0,
+    "top5_accuracy": 0.99
+  }
+}
