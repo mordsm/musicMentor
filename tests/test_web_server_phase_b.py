@@ -42,7 +42,7 @@ def test_phase_b_web_server_serves_piece_api_and_static_assets() -> None:
         assert status == 200
         health = json.loads(body.decode("utf-8"))
         assert health["status"] == "ok"
-        assert health["phase"] in {"B", "C"}
+        assert health["phase"] in {"B", "C", "D"}
         assert health["loopback_only"] is True
         assert health["hardware_gate_0b"] == "OPEN"
 

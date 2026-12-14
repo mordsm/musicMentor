@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Music Mentor — חמשה, הדגמה, תרגול ומשוב</title>
+  <title>Music Mentor — שיעור ראשון, פרופילים ותרגול</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b57d0'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='white'%3E%E2%99%AA%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/app.css">
 </head>
@@ -13,11 +13,11 @@
   <header class="app-header">
     <div class="header-inner">
       <div class="brand-block">
-        <h1>Music Mentor — תרגול אורגן, חמשה ומשוב</h1>
-        <p class="subtitle" id="piece-subtitle">טוען יצירה ממקור האמת המוזיקלי…</p>
+        <h1>Music Mentor — מורה אינטראקטיבי לאורגן</h1>
+        <p class="subtitle" id="piece-subtitle">טוען את השיעור הראשון ממקור האמת המוזיקלי…</p>
       </div>
       <div class="status-badges">
-        <span class="badge badge-phase">שלב C — תרגול, MIDI ומשוב</span>
+        <span class="badge badge-phase">MVP שלב D — שיעור מלא ופרופילים</span>
         <span class="badge badge-gate" id="hardware-gate-badge" title="טרם חובר אורגן פיזי לבדיקת שער 0B">שער חומרה MIDI 0B: פתוח (לא אומת)</span>
       </div>
     </div>
@@ -25,6 +25,68 @@
 
   <main id="main-content" tabindex="-1" class="app-main">
     <div id="status-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Learner Profile Bar (strictly isolated, zero comparative ranking) -->
+    <section class="card profile-card" aria-labelledby="profile-heading">
+      <div class="card-header-line">
+        <h2 id="profile-heading" class="section-heading">פרופיל לומד אישי (התקדמות ביחס לעצמך בלבד)</h2>
+        <div class="session-timer-group">
+          <span class="meta-chip" id="session-timer-text">זמן אימון היום: 00:00 (מומלץ 10–20 דקות)</span>
+          <button type="button" id="btn-timer-toggle" class="btn btn-secondary">השהה שעון</button>
+        </div>
+      </div>
+
+      <div class="control-row profile-row">
+        <div id="profile-buttons" class="profile-buttons" role="group" aria-label="בחירת פרופיל לומד"></div>
+
+        <div class="profile-actions">
+          <label for="profile-rename-input" class="visually-hidden">שם לומד חדש</label>
+          <input id="profile-rename-input" class="control-input" type="text" maxlength="40" placeholder="שם חדש לפרופיל">
+          <button type="button" id="btn-profile-rename" class="btn btn-secondary">שנה שם</button>
+          <button type="button" id="btn-profile-export" class="btn btn-secondary">ייצוא JSON</button>
+          <button type="button" id="btn-profile-reset" class="btn btn-danger">איפוס פרופיל</button>
+        </div>
+      </div>
+
+      <div id="retention-due-banner" class="retention-due-banner" hidden>
+        <strong>חזרת ליום אימון חדש — מומלצת בדיקת שימור קצרה לפני הוספת חומר חדש</strong>
+        <p>מבחן שימור נבדק ב־80% ומעלה ללא רמזים והדגמה מקדימה (מדד נפרד ואינו כישלון אישי).</p>
+        <button type="button" id="btn-start-retention-banner" class="btn btn-primary">התחל בדיקת שימור עכשיו</button>
+      </div>
+
+      <div class="readout-grid profile-stats-grid">
+        <div class="readout-item">
+          <span class="readout-label">סטטוס אבחון</span>
+          <strong id="prof-diagnosis-status">טרם בוצע</strong>
+        </div>
+        <div class="readout-item">
+          <span class="readout-label">תווים מוכרים (אוקטבה ומפתח)</span>
+          <strong id="prof-known-notes">טרם נרשמו</strong>
+        </div>
+        <div class="readout-item">
+          <span class="readout-label">מיומנויות (מתרגל / שולט / שימר)</span>
+          <strong id="prof-skills-summary">0 שלבים</strong>
+        </div>
+        <div class="readout-item">
+          <span class="readout-label">ניסיונות שמורים / שימור</span>
+          <strong id="prof-attempts-summary">0 ניסיונות · 0 שימור</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Full First-Lesson Graded Ladder -->
+    <section class="card lesson-card" aria-labelledby="lesson-heading">
+      <div class="card-header-line">
+        <h2 id="lesson-heading" class="section-heading">מסלול השיעור הראשון — למרי הייתה כבשה קטנה</h2>
+        <div class="lesson-top-actions">
+          <button type="button" id="btn-open-diagnosis" class="btn btn-primary">אבחון קצר (עד 3 דקות · אופציונלי)</button>
+          <button type="button" id="btn-step-prev" class="btn btn-secondary">חזור שלב</button>
+          <button type="button" id="btn-step-next" class="btn btn-secondary">דלג / שלב הבא</button>
+        </div>
+      </div>
+      <p class="helper-text" id="current-step-goal">בחר שלב במסלול, או התחל באבחון קצר שמתאים את נקודת ההתחלה לפי ביצוע.</p>
+      <div id="lesson-steps-bar" class="lesson-steps-bar" role="group" aria-label="שלבי השיעור הראשון"></div>
+    </section>
 
     <!-- Mode switcher & MIDI source panel -->
     <section class="card mode-midi-card" aria-labelledby="mode-heading">
@@ -36,6 +98,7 @@
         <button type="button" class="btn mode-btn" data-mode="wait_for_note" aria-current="false">לימוד: המתנה לתו נכון</button>
         <button type="button" class="btn mode-btn" data-mode="rhythm_practice" aria-current="false">תרגול קצב (מטרונום)</button>
         <button type="button" class="btn mode-btn" data-mode="independent_test" aria-current="false">מבחן עצמאי (ללא רמזים)</button>
+        <button type="button" class="btn mode-btn" data-mode="retention_check" aria-current="false">מבחן שימור (שיעור הבא)</button>
       </div>
 
       <div class="control-row midi-row">
@@ -114,7 +177,7 @@
         </button>
       </div>
 
-      <!-- Practice session controls & Hint bar (visible outside pure demo mode) -->
+      <!-- Practice session controls & Hint bar -->
       <div class="control-row practice-action-row" id="practice-action-row" hidden>
         <button type="button" id="btn-practice-start" class="btn btn-primary">התחל ניסיון</button>
         <button type="button" id="btn-practice-finish" class="btn btn-secondary" disabled>סיים ניסיון ובדוק</button>
@@ -165,7 +228,7 @@
     <!-- Phrase navigation landmark -->
     <nav class="card phrase-nav" aria-label="בחירת מקטע">
       <div class="phrase-nav-header">
-        <h2 class="section-heading">בחירת מקטע</h2>
+        <h2 class="section-heading">בחירת מקטע בתוך היצירה הפעילה</h2>
         <div class="phrase-step-buttons">
           <button type="button" id="btn-prev-phrase" class="btn btn-secondary">
             <span>מקטע קודם (← / PgUp)</span>
@@ -186,11 +249,22 @@
       </div>
 
       <div class="feedback-banner" id="feedback-banner" data-tone="neutral">
-        <strong id="feedback-headline">בחר מצב עבודה: האזן להדגמה, תרגל בחופשיות, או התחל תרגול עם משוב.</strong>
+        <strong id="feedback-headline">בחר שלב במסלול השיעור או הפעל הדגמה.</strong>
         <p id="feedback-action">במצב ״המתנה לתו נכון״ אין לחץ זמן; במבחן עצמאי נדרשים 2 ביצועים מלאים של 90% ומעלה ללא רמזים.</p>
         <div class="feedback-pair" id="feedback-pair" hidden>
           <span>צפוי: <strong id="feedback-expected">—</strong></span>
           <span>נוגן: <strong id="feedback-played">—</strong></span>
+        </div>
+        <div class="enjoyment-row" id="enjoyment-row" hidden>
+          <span class="enjoyment-label">איך הייתה ההרגשה בתרגיל? (אופציונלי, 1–5):</span>
+          <div class="enjoyment-buttons" role="group" aria-label="דירוג הנאה אופציונלי">
+            <button type="button" class="btn btn-secondary enjoy-btn" data-rating="1">1</button>
+            <button type="button" class="btn btn-secondary enjoy-btn" data-rating="2">2</button>
+            <button type="button" class="btn btn-secondary enjoy-btn" data-rating="3">3</button>
+            <button type="button" class="btn btn-secondary enjoy-btn" data-rating="4">4</button>
+            <button type="button" class="btn btn-secondary enjoy-btn" data-rating="5">5</button>
+          </div>
+          <span id="enjoyment-saved-msg" class="enjoyment-saved"></span>
         </div>
       </div>
 
@@ -224,7 +298,7 @@
           <strong id="metric-hints-overlap">0 רמזים · 0 חפיפות</strong>
         </div>
         <div class="readout-item">
-          <span class="readout-label">בלוק מבחן עצמאי</span>
+          <span class="readout-label">בלוק מבחן / שימור</span>
           <strong id="metric-block-status">—</strong>
         </div>
       </div>
@@ -257,7 +331,7 @@
 
     <!-- Piece provenance, license & transparent diagnostics -->
     <section class="card info-card" aria-labelledby="info-heading">
-      <h2 id="info-heading" class="section-heading">מקור היצירה, רישיון וטלמטריית סנכרון</h2>
+      <h2 id="info-heading" class="section-heading">מקור היצירה, רישיון, סילבוס וטלמטריה</h2>
       <dl class="info-list">
         <div>
           <dt>מקור היצירה</dt>
@@ -268,9 +342,13 @@
           <dd id="piece-license" dir="ltr">—</dd>
         </div>
         <div>
+          <dt>סטטוס סילבוס ופרטיות</dt>
+          <dd id="syllabus-note">הסילבוס טרם אומת מול מורה מקצועי (מתועד בהתאם ל־V1.3). כל נתוני הפרופילים נשמרים מקומית בלבד וללא שמירת זרם MIDI גולמי.</dd>
+        </div>
+        <div>
           <dt>קיצורי מקלדת</dt>
           <dd>
-            <kbd>Space</kbd> נגן/עצור · <kbd>Esc</kbd> עצירה · <kbd>→</kbd>/<kbd>PageDown</kbd> מקטע הבא · <kbd>←</kbd>/<kbd>PageUp</kbd> מקטע קודם · <kbd>Tab</kbd> ניווט (מנוטרלים בעת הקלטת מבחן עצמאי כדי לא להטות תוצאה)
+            <kbd>Space</kbd> נגן/עצור · <kbd>Esc</kbd> עצירה · <kbd>→</kbd>/<kbd>PageDown</kbd> מקטע הבא · <kbd>←</kbd>/<kbd>PageUp</kbd> מקטע קודם · <kbd>Tab</kbd> ניווט (מנוטרלים בזמן מבחן עצמאי או שימור פעיל)
           </dd>
         </div>
         <div>
@@ -282,8 +360,49 @@
   </main>
 
   <footer class="app-footer">
-    <p>Music Mentor V1.3 · שרת מקומי (127.0.0.1 בלבד) · מקור אמת יחיד: PieceV1 · מנוע הערכה דטרמיניסטי</p>
+    <p>Music Mentor V1.3 · שרת מקומי (127.0.0.1 בלבד) · מקור אמת יחיד: PieceV1 · אחסון פרופילים מקומי ומבודד</p>
   </footer>
+
+  <!-- Native <dialog> for Optional <=3-Minute Diagnosis (Modern Web Guidance) -->
+  <dialog id="diagnosis-dialog" class="app-dialog" aria-labelledby="diag-title">
+    <div class="dialog-header">
+      <h2 id="diag-title">אבחון קצר (עד 3 דקות · ניתן לדילוג)</h2>
+      <span class="meta-chip" id="diag-timer">נותר: 03:00</span>
+    </div>
+    <p class="helper-text">
+      האבחון בודק בקצרה 3 מיומנויות במפתח סול (Treble clef, לא סולם סול מז׳ור): דו מרכזי, דו–רה–מי, ורצף קצר. אפשר לנגן באורגן MIDI או במקשים למטה.
+    </p>
+
+    <div class="diag-task-box">
+      <strong id="diag-task-title">1. מציאת דו מרכזי (C4)</strong>
+      <p id="diag-task-instruction">מצא ולחץ פעם אחת על דו מרכזי (C4).</p>
+      <div class="diag-captured">תווים שנקלטו במשימה זו: <strong id="diag-captured-list">—</strong></div>
+      <div class="diag-keys" dir="ltr" role="group" aria-label="מקשי קלט לאבחון">
+        <button type="button" class="btn btn-secondary diag-key-btn" data-pitch="60">● דו 4 (C4)</button>
+        <button type="button" class="btn btn-secondary diag-key-btn" data-pitch="62">רה 4 (D4)</button>
+        <button type="button" class="btn btn-secondary diag-key-btn" data-pitch="64">מי 4 (E4)</button>
+        <button type="button" class="btn btn-secondary diag-key-btn" data-pitch="65">פה 4 (F4)</button>
+        <button type="button" class="btn btn-secondary diag-key-btn" data-pitch="67">סול 4 (G4)</button>
+      </div>
+    </div>
+
+    <div class="dialog-actions">
+      <button type="button" id="btn-diag-clear" class="btn btn-secondary">נקה משימה זו</button>
+      <button type="button" id="btn-diag-next" class="btn btn-primary">למשימה הבאה</button>
+      <button type="button" id="btn-diag-skip" class="btn btn-secondary">דלג על האבחון</button>
+      <button type="button" id="btn-diag-close" class="btn btn-danger">סגור</button>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> for Isolated Profile Reset Confirmation -->
+  <dialog id="reset-dialog" class="app-dialog" aria-labelledby="reset-title">
+    <h2 id="reset-title">אישור איפוס פרופיל</h2>
+    <p id="reset-dialog-text">האם לאפס את כל ההתקדמות של הפרופיל הפעיל בלבד? הפרופיל השני לא יושפע.</p>
+    <div class="dialog-actions">
+      <button type="button" id="btn-reset-confirm" class="btn btn-danger">כן, אפס פרופיל זה בלבד</button>
+      <button type="button" id="btn-reset-cancel" class="btn btn-secondary">ביטול</button>
+    </div>
+  </dialog>
 
   <script src="/static/vendor/vexflow.js"></script>
   <script src="/static/app.js"></script>

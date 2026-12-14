@@ -242,12 +242,21 @@ body {
 
 /* Minimum 48x48 CSS px touch targets per V1.3 */
 .btn,
-.control-select {
+.control-select,
+.control-input {
   min-block-size: 48px;
   min-inline-size: 48px;
   font: inherit;
   font-size: 1rem;
   border-radius: 10px;
+}
+
+.control-input {
+  padding: 8px 14px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  min-inline-size: 180px;
 }
 
 .btn {
@@ -305,11 +314,61 @@ body {
 }
 
 .mode-btn[aria-current="true"],
-.phrase-btn[aria-current="true"] {
+.phrase-btn[aria-current="true"],
+.profile-btn[aria-current="true"],
+.step-btn[aria-current="true"] {
   background: var(--primary);
   color: var(--primary-text);
   border-color: var(--primary);
   box-shadow: inset 0 0 0 2px var(--surface);
+}
+
+.profile-buttons,
+.profile-actions,
+.session-timer-group,
+.lesson-top-actions,
+.lesson-steps-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.profile-stats-grid {
+  margin-top: 14px;
+}
+
+.retention-due-banner {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  border: 3px solid var(--warn-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.retention-due-banner p {
+  margin: 4px 0 0;
+  color: var(--warn-text);
+}
+
+.step-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
+  text-align: right;
+}
+
+.step-stage-tag {
+  font-size: 0.82rem;
+  font-weight: 700;
+  opacity: 0.9;
 }
 
 .field-group {
@@ -403,19 +462,14 @@ body {
   margin: 0;
 }
 
-.phrase-step-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
+.phrase-step-buttons,
 .phrase-buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
 }
 
-/* Focused Feedback Banner (non-color-only with thick border + icon prefix) */
+/* Focused Feedback Banner */
 .feedback-banner {
   border-radius: 10px;
   padding: 14px 16px;
@@ -457,6 +511,37 @@ body {
   font-size: 1rem;
 }
 
+.enjoyment-row {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.enjoyment-label {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.enjoyment-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.enjoy-btn[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-text);
+  border-color: var(--primary);
+}
+
+.enjoyment-saved {
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
 .readout-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
@@ -480,10 +565,10 @@ body {
 }
 
 .readout-item strong {
-  font-size: 1.1rem;
+  font-size: 1.05rem;
 }
 
-/* Staff viewport: strictly LTR, white sheet-paper contrast even in high-contrast mode */
+/* Staff viewport */
 .staff-viewport {
   max-width: 100%;
   overflow-x: auto;
@@ -507,7 +592,7 @@ body {
   cursor: pointer;
 }
 
-/* Virtual keyboard: strictly LTR */
+/* Virtual keyboard */
 .keyboard-viewport {
   overflow-x: auto;
   padding: 8px 4px;
@@ -657,6 +742,54 @@ kbd {
   padding: 16px 20px 28px;
   color: var(--text-muted);
   font-size: 0.92rem;
+}
+
+/* Native <dialog> styling */
+.app-dialog {
+  width: min(680px, 94vw);
+  border: 3px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 22px;
+}
+
+.app-dialog::backdrop {
+  background: rgba(10, 20, 35, 0.55);
+}
+
+.dialog-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.dialog-header h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.diag-task-box {
+  background: var(--surface-muted);
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0 16px;
+}
+
+.diag-captured {
+  margin: 8px 0 12px;
+  font-size: 0.98rem;
+}
+
+.diag-keys,
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 @media (max-width: 720px) {

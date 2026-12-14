@@ -1,4 +1,4 @@
-"""Loopback-only HTTP + SSE server serving Music Mentor V1.3 API, MIDI bridge, and UI."""
+"""Loopback-only HTTP + SSE server for Music Mentor V1.3 (Phases B, C, and D)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import json
 import mimetypes
 import queue
 import threading
+import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -15,6 +16,13 @@ from urllib.parse import unquote, urlparse
 from app.content import PieceV1, list_content_pieces, piece_to_ui_payload
 from app.content.projections import slice_piece_events
 from app.content.schema import NoteContentEvent
+from app.lesson_v1 import (
+    build_lesson_micro_pieces,
+    evaluate_diagnosis_v1,
+    evaluate_retention_v1,
+    get_diagnosis_spec,
+    get_lesson_bundle_payload,
+)
 from app.midi import MidiBridgeService
 from app.practice_v1 import (
     DEFAULT_RHYTHM_TOLERANCE_BEATS,
@@ -23,6 +31,7 @@ from app.practice_v1 import (
     align_sequences_v1,
     evaluate_practice_attempt,
 )
+from app.profiles_v1 import ProfileStoreV1
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8085
@@ -96,20 +105,39 @@ def _parse_performed_notes(raw_notes: object) -> list[PerformedNote]:
     return out
 
 
+def _notes_in_scope_metadata(piece: PieceV1, phrase_id: str | None) -> list[dict[str, object]]:
+    events, _, _ = slice_piece_events(piece, phrase_id)
+    seen: set[tuple[str, int]] = set()
+    out: list[dict[str, object]] = []
+    for ev in events:
+        if isinstance(ev, NoteContentEvent):
+            key = (ev.spelling, ev.pitch)
+            if key not in seen:
+                seen.add(key)
+                out.append({"spelling": ev.spelling, "pitch": ev.pitch, "clef": piece.clef})
+    return out
+
+
 def create_mentor_web_handler(
     pieces: Sequence[PieceV1] | None = None,
     *,
     midi_bridge: MidiBridgeService | None = None,
+    profile_store: ProfileStoreV1 | None = None,
 ) -> type[BaseHTTPRequestHandler]:
-    """Create HTTP + SSE handler backed by PieceV1 content, MIDI bridge, and V1.3 evaluator."""
-    loaded_pieces = tuple(pieces) if pieces is not None else list_content_pieces()
-    pieces_by_id = {piece.id: piece for piece in loaded_pieces}
-    bridge = midi_bridge if midi_bridge is not None else MidiBridgeService()
-    blocks_lock = threading.RLock()
-    independent_blocks: dict[tuple[str, str | None], IndependentTestBlock] = {}
+    """Create HTTP + SSE handler backed by PieceV1 content, MIDI bridge, evaluator, and profiles."""
+    primary_pieces = tuple(pieces) if pieces is not None else list_content_pieces()
+    micro_pieces = build_lesson_micro_pieces()
+    all_pieces = (*primary_pieces, *micro_pieces)
+    pieces_by_id = {piece.id: piece for piece in all_pieces}
 
-    def _get_block(piece_id: str, phrase_id: str | None) -> IndependentTestBlock:
-        key = (piece_id, phrase_id)
+    bridge = midi_bridge if midi_bridge is not None else MidiBridgeService()
+    store = profile_store if profile_store is not None else ProfileStoreV1()
+    blocks_lock = threading.RLock()
+    # Isolated per (profile_id, piece_id, phrase_id) so 2 learners never share test blocks!
+    independent_blocks: dict[tuple[str, str, str | None], IndependentTestBlock] = {}
+
+    def _get_block(profile_id: str, piece_id: str, phrase_id: str | None) -> IndependentTestBlock:
+        key = (profile_id, piece_id, phrase_id)
         if key not in independent_blocks:
             independent_blocks[key] = IndependentTestBlock(piece_id=piece_id, phrase_id=phrase_id)
         return independent_blocks[key]
@@ -126,10 +154,10 @@ def create_mentor_web_handler(
                     HTTPStatus.OK,
                     {
                         "status": "ok",
-                        "phase": "C",
+                        "phase": "D",
                         "loopback_only": True,
                         "hardware_gate_0b": "OPEN",
-                        "piece_count": len(loaded_pieces),
+                        "piece_count": len(primary_pieces),
                         "midi_status": bridge.get_status().to_dict(),
                     },
                 )
@@ -151,7 +179,7 @@ def create_mentor_web_handler(
                         "source": p.source,
                         "license": p.license,
                     }
-                    for p in loaded_pieces
+                    for p in primary_pieces
                 ]
                 self._write_json(HTTPStatus.OK, {"pieces": summaries})
                 return
@@ -164,6 +192,43 @@ def create_mentor_web_handler(
                     return
                 self._write_json(HTTPStatus.OK, {"piece": piece_to_ui_payload(piece)})
                 return
+
+            if path == "/api/lesson/first":
+                main_piece = primary_pieces[0] if primary_pieces else None
+                bundle = get_lesson_bundle_payload(main_piece)
+                bundle["diagnosis_spec"] = get_diagnosis_spec()
+                self._write_json(HTTPStatus.OK, {"lesson": bundle})
+                return
+
+            if path == "/api/profiles":
+                self._write_json(HTTPStatus.OK, {"profiles": store.list_profiles()})
+                return
+
+            if path.startswith("/api/profiles/"):
+                tail = unquote(path.removeprefix("/api/profiles/")).strip("/")
+                parts = tail.split("/")
+                profile_id = parts[0]
+                try:
+                    if len(parts) == 1:
+                        self._write_json(HTTPStatus.OK, {"profile": store.get_profile(profile_id)})
+                        return
+                    if len(parts) == 2 and parts[1] == "export":
+                        exported = store.export_profile(profile_id)
+                        body = json.dumps(exported, ensure_ascii=False, indent=2).encode("utf-8")
+                        self.send_response(HTTPStatus.OK)
+                        self.send_header("Content-Type", "application/json; charset=utf-8")
+                        self.send_header(
+                            "Content-Disposition",
+                            f'attachment; filename="music-mentor-{profile_id}.json"',
+                        )
+                        self.send_header("Cache-Control", "no-store")
+                        self.send_header("Content-Length", str(len(body)))
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
+                except ValueError as exc:
+                    self._write_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                    return
 
             if path == "/api/midi/devices":
                 self._write_json(HTTPStatus.OK, bridge.list_devices())
@@ -206,6 +271,99 @@ def create_mentor_web_handler(
                 payload = self._read_json_body()
             except ValueError as exc:
                 self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            # Profile management endpoints (strictly isolated per profile_id)
+            if path.startswith("/api/profiles/"):
+                tail = unquote(path.removeprefix("/api/profiles/")).strip("/")
+                parts = tail.split("/")
+                if len(parts) == 2:
+                    profile_id, action = parts
+                    try:
+                        if action == "rename":
+                            prof = store.rename_profile(profile_id, str(payload.get("display_name", "")))
+                            self._write_json(HTTPStatus.OK, {"profile": prof})
+                            return
+                        if action == "step":
+                            prof = store.set_current_step(profile_id, str(payload.get("step_id", "")))
+                            self._write_json(HTTPStatus.OK, {"profile": prof})
+                            return
+                        if action == "reset":
+                            prof = store.reset_profile(profile_id)
+                            with blocks_lock:
+                                for key in [k for k in independent_blocks if k[0] == profile_id]:
+                                    del independent_blocks[key]
+                            self._write_json(HTTPStatus.OK, {"profile": prof})
+                            return
+                        if action == "enjoyment":
+                            attempt_id = str(payload.get("attempt_id", ""))
+                            rating = int(payload.get("rating", 0))
+                            prof = store.set_attempt_enjoyment(profile_id, attempt_id, rating)
+                            self._write_json(HTTPStatus.OK, {"profile": prof})
+                            return
+                    except (TypeError, ValueError) as exc:
+                        self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                        return
+
+            if path == "/api/lesson/diagnosis":
+                try:
+                    profile_id = str(payload.get("profile_id", "learner_1"))
+                    skipped = bool(payload.get("skipped", False))
+                    duration_s = float(payload.get("duration_s", 0.0))
+                    task_pitches = payload.get("task_pitches") or {}
+                    diag = evaluate_diagnosis_v1(task_pitches, skipped=skipped, duration_s=duration_s)
+                    prof = store.save_diagnosis_result(
+                        profile_id,
+                        status=str(diag["status"]),
+                        recommended_step=str(diag["recommended_step"]),
+                        extended_range=bool(diag["extended_range"]),
+                        observed_notes=list(diag["observed_notes"]),
+                    )
+                except (TypeError, ValueError) as exc:
+                    self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                self._write_json(HTTPStatus.OK, {"diagnosis": diag, "profile": prof})
+                return
+
+            if path == "/api/lesson/retention":
+                try:
+                    profile_id = str(payload.get("profile_id", "learner_1"))
+                    piece = self._require_piece(payload)
+                    phrase_id = payload.get("phrase_id") or None
+                    step_id = payload.get("step_id") or None
+                    performed = _parse_performed_notes(payload.get("performed_notes", []))
+                    hints_used = int(payload.get("hints_used", 0))
+                    prior_demo_used = bool(payload.get("prior_demo_used", False))
+                    disconnected = bool(payload.get("disconnected", False))
+
+                    ret = evaluate_retention_v1(
+                        piece,
+                        performed_notes=performed,
+                        phrase_id=phrase_id,
+                        hints_used=hints_used,
+                        prior_demo_used=prior_demo_used,
+                        disconnected=disconnected,
+                    )
+                    prof = store.get_profile(profile_id)
+                    if ret.get("scored"):
+                        prof = store.record_retention_result(
+                            profile_id,
+                            retention_id=f"ret-{uuid.uuid4().hex[:10]}",
+                            piece_id=piece.id,
+                            phrase_id=phrase_id,
+                            accuracy_ratio=str(ret["accuracy_ratio"]),
+                            accuracy_percent=float(ret["accuracy_percent"]),
+                            passed_80=bool(ret["passed_80"]),
+                            hints_used=hints_used,
+                            prior_demo_used=prior_demo_used,
+                            skill_id=step_id,
+                            notes_in_scope=_notes_in_scope_metadata(piece, phrase_id),
+                            note=str(ret["headline_he"]),
+                        )
+                except (KeyError, TypeError, ValueError) as exc:
+                    self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                self._write_json(HTTPStatus.OK, {"retention": ret, "profile": prof})
                 return
 
             if path == "/api/midi/connect":
@@ -292,6 +450,9 @@ def create_mentor_web_handler(
                     tolerance_beats = float(payload.get("tolerance_beats", DEFAULT_RHYTHM_TOLERANCE_BEATS))
                     latency_offset_s = float(payload.get("latency_offset_s", 0.0))
                     disconnected = bool(payload.get("disconnected", False))
+                    profile_id = payload.get("profile_id")
+                    step_id = payload.get("step_id")
+                    active_duration_s = float(payload.get("active_duration_s", 0.0))
 
                     result = evaluate_practice_attempt(
                         piece,
@@ -305,19 +466,54 @@ def create_mentor_web_handler(
                         latency_offset_s=latency_offset_s,
                         disconnected=disconnected,
                     )
+
+                    response: dict[str, object] = {"evaluation": result}
+                    if profile_id and mode != "free_practice":
+                        attempt_id = f"att-{uuid.uuid4().hex[:10]}"
+                        align = result.get("alignment") or {}
+                        rhythm = result.get("rhythm") or {}
+                        prof = store.record_attempt(
+                            str(profile_id),
+                            attempt_id=attempt_id,
+                            lesson_id="lesson_mary_v1",
+                            lesson_version=piece.revision,
+                            piece_id=piece.id,
+                            phrase_id=phrase_id,
+                            step_id=str(step_id) if step_id else None,
+                            mode=mode,
+                            effective_mode=str(result.get("effective_mode", mode)),
+                            active_duration_s=active_duration_s,
+                            accuracy_ratio=align.get("accuracy_ratio"),
+                            accuracy_percent=align.get("accuracy_percent"),
+                            meets_90=bool(align.get("meets_90_percent", False)),
+                            wrong_count=int(align.get("substitutions", 0)),
+                            missing_count=int(align.get("deletions", 0)),
+                            extra_count=int(align.get("insertions", 0)),
+                            hints_used=hints_used,
+                            rhythm_percent=rhythm.get("rhythm_accuracy_percent") if rhythm else None,
+                            disconnected=disconnected,
+                            independent_block_passed=False,
+                            notes_in_scope=_notes_in_scope_metadata(piece, phrase_id),
+                        )
+                        response["attempt_id"] = attempt_id
+                        response["profile"] = prof
                 except (KeyError, TypeError, ValueError) as exc:
                     self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                     return
-                self._write_json(HTTPStatus.OK, {"evaluation": result})
+                self._write_json(HTTPStatus.OK, response)
                 return
 
             if path == "/api/practice/independent-block":
                 try:
                     piece = self._require_piece(payload)
                     phrase_id = payload.get("phrase_id") or None
+                    profile_id = str(payload.get("profile_id") or "learner_1")
+                    step_id = payload.get("step_id")
+                    active_duration_s = float(payload.get("active_duration_s", 0.0))
                     action = str(payload.get("action", "record"))
+
                     with blocks_lock:
-                        block = _get_block(piece.id, phrase_id)
+                        block = _get_block(profile_id, piece.id, phrase_id)
                         if action == "reset":
                             block.tries.clear()
                             block.status = "IN_PROGRESS"
@@ -357,21 +553,41 @@ def create_mentor_web_handler(
                                 hints_used=hints_used,
                                 disconnected=disconnected,
                             )
-                            if disconnected:
-                                block_res = block.record_attempt(
-                                    align_sequences_v1(
-                                        tuple(ev for ev in slice_piece_events(piece, phrase_id)[0] if isinstance(ev, NoteContentEvent)),
-                                        performed,
-                                    ),
+                            events, _, _ = slice_piece_events(piece, phrase_id)
+                            target_notes = tuple(ev for ev in events if isinstance(ev, NoteContentEvent))
+                            alignment = align_sequences_v1(target_notes, performed)
+                            block_res = block.record_attempt(alignment, hints_used=hints_used, disconnected=disconnected)
+
+                            response: dict[str, object] = {"evaluation": evaluation, "block": block_res}
+                            if payload.get("profile_id"):
+                                attempt_id = f"att-{uuid.uuid4().hex[:10]}"
+                                align_d = evaluation.get("alignment") or {}
+                                prof = store.record_attempt(
+                                    profile_id,
+                                    attempt_id=attempt_id,
+                                    lesson_id="lesson_mary_v1",
+                                    lesson_version=piece.revision,
+                                    piece_id=piece.id,
+                                    phrase_id=phrase_id,
+                                    step_id=str(step_id) if step_id else None,
+                                    mode="independent_test",
+                                    effective_mode=str(evaluation.get("effective_mode", "independent_test")),
+                                    active_duration_s=active_duration_s,
+                                    accuracy_ratio=align_d.get("accuracy_ratio"),
+                                    accuracy_percent=align_d.get("accuracy_percent"),
+                                    meets_90=bool(align_d.get("meets_90_percent", False)),
+                                    wrong_count=int(align_d.get("substitutions", 0)),
+                                    missing_count=int(align_d.get("deletions", 0)),
+                                    extra_count=int(align_d.get("insertions", 0)),
                                     hints_used=hints_used,
-                                    disconnected=True,
+                                    rhythm_percent=None,
+                                    disconnected=disconnected,
+                                    independent_block_passed=(block_res.get("block_status") == "INDEPENDENT_PASSED"),
+                                    notes_in_scope=_notes_in_scope_metadata(piece, phrase_id),
                                 )
-                            else:
-                                events, _, _ = slice_piece_events(piece, phrase_id)
-                                target_notes = tuple(ev for ev in events if isinstance(ev, NoteContentEvent))
-                                alignment = align_sequences_v1(target_notes, performed)
-                                block_res = block.record_attempt(alignment, hints_used=hints_used, disconnected=False)
-                            self._write_json(HTTPStatus.OK, {"evaluation": evaluation, "block": block_res})
+                                response["attempt_id"] = attempt_id
+                                response["profile"] = prof
+                            self._write_json(HTTPStatus.OK, response)
                             return
                         raise ValueError(f"unsupported independent-block action {action!r}")
                 except (KeyError, TypeError, ValueError) as exc:
@@ -452,10 +668,14 @@ def create_mentor_web_server(
     port: int = DEFAULT_PORT,
     pieces: Sequence[PieceV1] | None = None,
     midi_bridge: MidiBridgeService | None = None,
+    profile_store: ProfileStoreV1 | None = None,
 ) -> ThreadingHTTPServer:
     """Create a loopback-bound ThreadingHTTPServer instance."""
     safe_host = validate_loopback_host(host)
-    server = ThreadingHTTPServer((safe_host, port), create_mentor_web_handler(pieces=pieces, midi_bridge=midi_bridge))
+    server = ThreadingHTTPServer(
+        (safe_host, port),
+        create_mentor_web_handler(pieces=pieces, midi_bridge=midi_bridge, profile_store=profile_store),
+    )
     server.daemon_threads = True
     return server
 
@@ -466,9 +686,10 @@ def run_mentor_web_server(
     port: int = DEFAULT_PORT,
 ) -> None:
     bridge = MidiBridgeService()
-    server = create_mentor_web_server(host=host, port=port, midi_bridge=bridge)
+    store = ProfileStoreV1()
+    server = create_mentor_web_server(host=host, port=port, midi_bridge=bridge, profile_store=store)
     bound_host, bound_port = server.server_address[:2]
-    print(f"Music Mentor V1.3 (Phase C) listening on http://{bound_host}:{bound_port} (loopback only)")
+    print(f"Music Mentor V1.3 (Phase D) listening on http://{bound_host}:{bound_port} (loopback only)")
     try:
         server.serve_forever()
     finally:
