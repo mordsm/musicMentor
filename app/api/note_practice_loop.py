@@ -159,6 +159,7 @@ def _alignment_event_to_dict(event: AlignmentEvent) -> dict[str, object]:
         "performed_note": _note_to_dict(event.performed_note),
         "pitch_delta": event.pitch_delta,
         "timing_delta": event.timing_delta,
+        "onset_delta": event.onset_delta,
     }
 
 

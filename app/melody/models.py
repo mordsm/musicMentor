@@ -15,6 +15,10 @@ class NoteEvent:
     start_time: float = 0.0
     duration: float = 1.0
     confidence: float = 1.0
+    source: str | None = None
+    session_id: str | None = None
+    velocity: int | None = None
+    channel: int | None = None
 
 
 @dataclass(frozen=True)

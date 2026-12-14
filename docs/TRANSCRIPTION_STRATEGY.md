@@ -171,3 +171,25 @@ The practical sequence for turning the current monophonic audio path into a usab
 6. Add benchmark fixtures from realistic guitar audio, then gate the upload flow on both transcription quality and search quality.
 
 The search half of this loop already exists. The missing work is mostly upload handling and guitar-specific transcription robustness.
+
+Repeated notes can be split at detected onset frames when each segment is long enough. This detection is experimental, disabled by default, and can be enabled with `LibrosaTranscriptionConfig(split_repeated_onsets=True)`; do not treat candidate attacks as validated real-time events.
+
+Synthetic waveform calibration: `python tools/calibrate_onsets.py` compares onset splitting off and on for sustained and repeated tones. Matching requires pitch and onset within 150 ms; false splits reduce precision. This small diagnostic does not establish real-world F1, onset accuracy or real-time latency.
+
+Experimental onset splitting consolidates nearby detected peaks and ignores candidate attacks near the beginning or end of a voiced run. These safeguards can also miss fast repeated notes. It remains disabled by default pending real-recording validation.
+
+User-provided audio can be checked with `tools/evaluate_recording.py`, using independently annotated pitch/onset JSON measured relative to file start. Scores depend on annotation quality and the specified onset tolerance; elapsed processing is offline, not streaming latency. Audio is read locally and not copied or uploaded.
+
+Onset evaluation maximizes one-to-one matches per pitch, with minimum total onset error among maximum-cardinality matches. Reported p50/p95 are absolute onset errors for matched notes only; false positives and negatives are reported separately. They do not measure live detection or speech latency.
+
+The streaming diagnostic `tools/benchmark_live_synthetic.py` feeds generated waveforms through the live estimator and tracker. It reports pitch/onset matching and nominal frame-time delays; it does not measure physical device timing, noise, realtime scheduling or speech onset.
+
+The generated-data voice lesson simulation exercises real local synthesis and recognition with generated tones, without opening physical audio devices. Its results do not establish human speech recognition, real-organ pitch accuracy, echo behavior or end-to-speech latency.
+
+The synthetic streaming suite includes a deterministic harmonic/noise case and measures processing time per window. Neither synthetic accuracy nor CPU processing percentiles establish physical note detection or time to audible speech.
+
+Intake answers must be explicitly confirmed; failed or unclear confirmation is stored as unverified. Model output is not ground truth and can mishear both the answer and the confirmation.
+
+When intake transcription is wrong, the voice lesson requires confirmation and offers explicit typed correction. This limits silent errors but does not validate the speech model for real users.
+
+The voice-stop monitor can be exercised without hardware using `tools/check_voice_stop.py`; generated examples do not establish real speech/music separation or a false-trigger rate.

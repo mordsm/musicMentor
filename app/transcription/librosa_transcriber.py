@@ -9,6 +9,7 @@ from typing import Iterable, Sequence, Tuple
 
 from app.melody.models import Melody, NoteEvent
 from app.transcription.simple import frequency_to_midi
+from app.transcription.onsets import detect_onset_frames, consolidate_onsets
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,8 @@ class LibrosaTranscriptionConfig:
     hop_length: int = 128
     min_note_duration: float = 0.05
     min_confidence: float = 0.12
+    split_repeated_onsets: bool = False
+    onset_guard_seconds: float = 0.12
 
 
 class LibrosaMonophonicTranscriber:
@@ -58,6 +61,18 @@ class LibrosaMonophonicTranscriber:
             raise FileNotFoundError(f"audio file not found: {path}")
 
         y, sample_rate = librosa.load(str(audio_path), sr=None, mono=True)
+        melody = self.transcribe_samples(y, sample_rate, name=audio_path.stem)
+        if not melody.notes:
+            raise ValueError("audio transcription produced no voiced note events")
+        return Melody.from_notes(
+            melody_id=melody.melody_id, title=melody.title, notes=melody.notes,
+            source=melody.source, metadata={**melody.metadata, "audio_path": str(audio_path)},
+        )
+
+    def transcribe_samples(self, y, sample_rate: int, *, name: str = "microphone") -> Melody:
+        """Analyze mono samples in memory after capture has ended."""
+        import librosa
+
         f0, voiced_flag, voiced_prob = librosa.pyin(
             y,
             fmin=librosa.note_to_hz(self.config.fmin_note),
@@ -66,6 +81,7 @@ class LibrosaMonophonicTranscriber:
             frame_length=self.config.frame_length,
             hop_length=self.config.hop_length,
         )
+        onsets = detect_onset_frames(y, sample_rate, self.config.hop_length) if self.config.split_repeated_onsets else ()
         notes = notes_from_f0_track(
             f0,
             voiced_flag,
@@ -74,17 +90,15 @@ class LibrosaMonophonicTranscriber:
             hop_length=self.config.hop_length,
             min_note_duration=self.config.min_note_duration,
             min_confidence=self.config.min_confidence,
+            onset_frames=consolidate_onsets(onsets, sample_rate, self.config.hop_length, merge_seconds=self.config.onset_guard_seconds),
+            onset_guard_seconds=self.config.onset_guard_seconds,
         )
-        if not notes:
-            raise ValueError("audio transcription produced no voiced note events")
-
         return Melody.from_notes(
-            melody_id=audio_path.stem,
-            title=audio_path.stem,
+            melody_id=name,
+            title=name,
             notes=tuple(notes),
             source="librosa_pyin",
             metadata={
-                "audio_path": str(audio_path),
                 "strategy": "monophonic-librosa-pyin",
                 "sample_rate": sample_rate,
             },
@@ -100,10 +114,15 @@ def notes_from_f0_track(
     hop_length: int,
     min_note_duration: float,
     min_confidence: float,
+    onset_frames: Sequence[int] = (),
+    onset_guard_seconds: float = 0.0,
 ) -> tuple[NoteEvent, ...]:
     if not (len(f0_values) == len(voiced_flags) == len(voiced_probs)):
         raise ValueError("f0, voiced flags, and voiced probabilities must have the same length")
 
+    if not math.isfinite(onset_guard_seconds) or onset_guard_seconds < 0:
+        raise ValueError("onset guard must be finite and nonnegative")
+    onset_set = set(onset_frames)
     notes: list[NoteEvent] = []
     active_pitch: int | None = None
     active_start: float = 0.0
@@ -132,6 +151,19 @@ def notes_from_f0_track(
             continue
 
         if pitch == active_pitch:
+            # Require enough voiced frames on both sides to avoid a spurious
+            # attack deleting a short fragment of an otherwise sustained note.
+            if frame_index in onset_set and frame_time - active_start >= max(min_note_duration, onset_guard_seconds):
+                remaining = 0
+                for f, v, c in zip(f0_values[frame_index:], voiced_flags[frame_index:], voiced_probs[frame_index:], strict=True):
+                    if _frame_pitch(f, v, c, min_confidence) != pitch:
+                        break
+                    remaining += 1
+                if remaining * hop_length / sample_rate >= max(min_note_duration, onset_guard_seconds):
+                    _close_active_note(notes, active_pitch, active_start, frame_time, active_confidences,
+                                       min_note_duration=min_note_duration)
+                    active_start = frame_time
+                    active_confidences = []
             active_confidences.append(float(confidence))
             continue
 

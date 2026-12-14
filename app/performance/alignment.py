@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
+from statistics import median
 
 from app.melody.models import Melody, NoteEvent
 
@@ -27,7 +28,8 @@ class AlignmentEvent:
     reference_note: NoteEvent | None
     performed_note: NoteEvent | None
     pitch_delta: int | None = None
-    timing_delta: float | None = None
+    timing_delta: float | None = None  # Legacy duration difference, in seconds.
+    onset_delta: float | None = None  # Tempo-adjusted onset difference, in seconds.
 
 
 @dataclass(frozen=True)
@@ -58,10 +60,35 @@ def align_performance(reference: Melody, performed: Melody) -> PerformanceAlignm
 
     operations = _edit_operations(reference.notes, performed.notes)
     events = tuple(_operation_to_event(operation, reference.notes, performed.notes) for operation in operations)
+    events = _with_onset_deltas(events)
     return PerformanceAlignment(
         reference_melody_id=reference.melody_id,
         performed_melody_id=performed.melody_id,
         events=events,
+    )
+
+
+def _with_onset_deltas(events: tuple[AlignmentEvent, ...]) -> tuple[AlignmentEvent, ...]:
+    # Estimate a global tempo from matched pitches; fewer than three cannot
+    # distinguish a local timing error from a different overall tempo.
+    matched = [event for event in events if event.event_type == AlignmentEventType.CORRECT]
+    if len(matched) < 3:
+        return events
+    intervals = []
+    for first, second in zip(matched, matched[1:]):
+        ref = second.reference_note.start_time - first.reference_note.start_time
+        actual = second.performed_note.start_time - first.performed_note.start_time
+        if ref > 0 and actual > 0:
+            intervals.append(actual / ref)
+    if len(intervals) < 2:
+        return events
+    scale = median(intervals)
+    offsets = [event.performed_note.start_time - scale * event.reference_note.start_time for event in matched]
+    offset = median(offsets)
+    return tuple(
+        replace(event, onset_delta=round(event.performed_note.start_time - (offset + scale * event.reference_note.start_time), 4))
+        if event.reference_note is not None and event.performed_note is not None else event
+        for event in events
     )
 
 
