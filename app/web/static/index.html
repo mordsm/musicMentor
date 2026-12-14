@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Music Mentor — הדגמת תווים וחמשה</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b57d0'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='white'%3E%E2%99%AA%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">דלג לתוכן הראשי</a>
+
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-block">
+        <h1>Music Mentor — הדגמת תווים וחמשה</h1>
+        <p class="subtitle" id="piece-subtitle">טוען יצירה ממקור האמת המוזיקלי…</p>
+      </div>
+      <div class="status-badges">
+        <span class="badge badge-phase">שלב B — מקור אמת, חמשה והדגמה</span>
+        <span class="badge badge-gate" title="טרם חובר אורגן פיזי לבדיקת שער 0B">שער חומרה MIDI 0B: פתוח (לא אומת)</span>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1" class="app-main">
+    <!-- Centralized polite live region for assistive technology -->
+    <div id="status-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Primary playback and accessibility toolbar -->
+    <section class="card controls-card" aria-labelledby="controls-heading">
+      <h2 id="controls-heading" class="section-heading">שליטה בהדגמה ונגישות</h2>
+
+      <div class="control-row playback-row">
+        <button type="button" id="btn-play-toggle" class="btn btn-primary">
+          <span class="btn-icon" aria-hidden="true">▶</span>
+          <span id="btn-play-label">נגן הדגמה</span>
+        </button>
+
+        <button type="button" id="btn-play-slow" class="btn btn-secondary">
+          <span class="btn-icon" aria-hidden="true">🐢</span>
+          <span>הדגמה איטית (60%)</span>
+        </button>
+
+        <button type="button" id="btn-stop" class="btn btn-danger" disabled>
+          <span class="btn-icon" aria-hidden="true">■</span>
+          <span>עצור (Esc)</span>
+        </button>
+
+        <div class="field-group">
+          <label for="speed-select">מהירות הדגמה</label>
+          <select id="speed-select" class="control-select">
+            <option value="0.5">50% — איטי מאוד</option>
+            <option value="0.6">60% — איטי</option>
+            <option value="0.75">75% — מתון</option>
+            <option value="1" selected>100% — קצב מקור</option>
+            <option value="1.15">115% — זריז</option>
+          </select>
+        </div>
+
+        <button type="button" id="btn-metronome" class="btn btn-toggle" aria-pressed="false">
+          <span class="toggle-dot" aria-hidden="true">○</span>
+          <span>מטרונום</span>
+        </button>
+      </div>
+
+      <div class="control-row a11y-row">
+        <button type="button" id="btn-hebrew-names" class="btn btn-toggle" aria-pressed="false">
+          <span class="toggle-dot" aria-hidden="true">○</span>
+          <span>שמות תווים בעברית (רמז)</span>
+        </button>
+
+        <button type="button" id="btn-fingering" class="btn btn-toggle" aria-pressed="false">
+          <span class="toggle-dot" aria-hidden="true">○</span>
+          <span>אצבוע מוצע (1–5)</span>
+        </button>
+
+        <div class="field-group">
+          <label for="zoom-select">הגדלת חמשה</label>
+          <select id="zoom-select" class="control-select">
+            <option value="1" selected>100% (מרווח 14px)</option>
+            <option value="1.25">125% (מרווח 17.5px)</option>
+            <option value="1.5">150% (מרווח 21px)</option>
+            <option value="2">200% (מרווח 28px)</option>
+          </select>
+        </div>
+
+        <button type="button" id="btn-high-contrast" class="btn btn-toggle" aria-pressed="false">
+          <span class="toggle-dot" aria-hidden="true">○</span>
+          <span>ניגודיות גבוהה</span>
+        </button>
+
+        <button type="button" id="btn-reduced-motion" class="btn btn-toggle" aria-pressed="false">
+          <span class="toggle-dot" aria-hidden="true">○</span>
+          <span>הפחת אנימציות</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Phrase navigation landmark -->
+    <nav class="card phrase-nav" aria-label="בחירת מקטע">
+      <div class="phrase-nav-header">
+        <h2 class="section-heading">בחירת מקטע להדגמה</h2>
+        <div class="phrase-step-buttons">
+          <button type="button" id="btn-prev-phrase" class="btn btn-secondary">
+            <span>מקטע קודם (← / PgUp)</span>
+          </button>
+          <button type="button" id="btn-next-phrase" class="btn btn-secondary">
+            <span>מקטע הבא (→ / PgDn)</span>
+          </button>
+        </div>
+      </div>
+      <div id="phrase-buttons" class="phrase-buttons"></div>
+    </nav>
+
+    <!-- Live active-note readout bar (non-color-only companion) -->
+    <section class="card readout-bar" aria-labelledby="readout-heading">
+      <h2 id="readout-heading" class="visually-hidden">מצב ניגון ותו פעיל</h2>
+      <div class="readout-grid">
+        <div class="readout-item">
+          <span class="readout-label">מצב</span>
+          <strong id="playback-state-text">מוכן להדגמה</strong>
+        </div>
+        <div class="readout-item">
+          <span class="readout-label">תו פעיל כעת</span>
+          <strong id="active-note-text">—</strong>
+        </div>
+        <div class="readout-item">
+          <span class="readout-label">תיבה / פעמה</span>
+          <strong id="active-bar-text">—</strong>
+        </div>
+        <div class="readout-item">
+          <span class="readout-label">קצב אפקטיבי</span>
+          <strong id="effective-bpm-text" dir="ltr">—</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Musical staff (strictly LTR inside RTL page) -->
+    <section class="card staff-card" aria-labelledby="staff-heading">
+      <div class="card-header-line">
+        <h2 id="staff-heading" class="section-heading">חמשה (משמאל לימין)</h2>
+        <span class="meta-chip" id="staff-meta-chip">4/4 · מפתח סול · יד ימין</span>
+      </div>
+      <p class="helper-text">
+        לחץ על כל תו בחמשה כדי לשמוע אותו ולראות את הקליד המתאים. בהגדלה עד 200% ניתן לגלול אופקית ללא חיתוך.
+      </p>
+      <div id="staff-viewport" class="staff-viewport" dir="ltr">
+        <div id="staff-canvas" class="staff-canvas"></div>
+      </div>
+    </section>
+
+    <!-- Virtual keyboard (strictly LTR) -->
+    <section class="card keyboard-card" aria-labelledby="keyboard-heading">
+      <div class="card-header-line">
+        <h2 id="keyboard-heading" class="section-heading">מקלדת וירטואלית (דו מרכזי מסומן ב־●)</h2>
+        <span class="meta-chip">טווח תצוגה: C4–C5</span>
+      </div>
+      <div id="keyboard-viewport" class="keyboard-viewport" dir="ltr">
+        <div id="virtual-keyboard" class="virtual-keyboard" role="group" aria-label="מקלדת וירטואלית מדו 4 עד דו 5"></div>
+      </div>
+    </section>
+
+    <!-- Piece provenance, license & transparent Phase B diagnostics -->
+    <section class="card info-card" aria-labelledby="info-heading">
+      <h2 id="info-heading" class="section-heading">מקור היצירה, רישיון וטלמטריית סנכרון (שלב B)</h2>
+      <dl class="info-list">
+        <div>
+          <dt>מקור היצירה</dt>
+          <dd id="piece-source" dir="ltr">—</dd>
+        </div>
+        <div>
+          <dt>רישיון וסטטוס זכויות</dt>
+          <dd id="piece-license" dir="ltr">—</dd>
+        </div>
+        <div>
+          <dt>קיצורי מקלדת</dt>
+          <dd>
+            <kbd>Space</kbd> נגן/עצור · <kbd>Esc</kbd> עצירה · <kbd>→</kbd>/<kbd>PageDown</kbd> מקטע הבא · <kbd>←</kbd>/<kbd>PageUp</kbd> מקטע קודם · <kbd>Tab</kbd> ניווט
+          </dd>
+        </div>
+        <div>
+          <dt>מדד תזמון דפדפן (לא בדיקת חומרה)</dt>
+          <dd id="sync-telemetry">טרם הורצה הדגמה. (המדידה הפיזית של רמקול/אורגן מבוצעת בשער 0B בלבד.)</dd>
+        </div>
+      </dl>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p>Music Mentor V1.3 · שרת מקומי (127.0.0.1 בלבד) · מקור אמת יחיד: PieceV1</p>
+  </footer>
+
+  <script src="/static/vendor/vexflow.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

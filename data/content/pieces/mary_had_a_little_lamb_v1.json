@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "mary_had_a_little_lamb_c_major_rh",
+  "revision": 1,
+  "title_he": "למרי הייתה כבשה קטנה (Mary Had a Little Lamb)",
+  "source": "Traditional melody (public domain; text Sarah Josepha Hale, 1830; melody traditionally attributed to Lowell Mason, 1830s). Original independent right-hand C-major primer arrangement created for Music Mentor.",
+  "license": "CC0-1.0 (project-owned original arrangement of public-domain traditional melody)",
+  "tempo_bpm": 80,
+  "meter": [4, 4],
+  "clef": "treble",
+  "hand": "right",
+  "events": [
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 0, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 1, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 60, "spelling": "C4", "onset_beats": 2, "duration_beats": 1, "fingering": 1},
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 3, "duration_beats": 1, "fingering": 2},
+
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 4, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 5, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 6, "duration_beats": 2, "fingering": 3},
+
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 8, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 9, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 10, "duration_beats": 2, "fingering": 2},
+
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 12, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 67, "spelling": "G4", "onset_beats": 13, "duration_beats": 1, "fingering": 5},
+    {"kind": "note", "pitch": 67, "spelling": "G4", "onset_beats": 14, "duration_beats": 2, "fingering": 5},
+
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 16, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 17, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 60, "spelling": "C4", "onset_beats": 18, "duration_beats": 1, "fingering": 1},
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 19, "duration_beats": 1, "fingering": 2},
+
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 20, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 21, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 22, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 23, "duration_beats": 1, "fingering": 3},
+
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 24, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 25, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 26, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 27, "duration_beats": 1, "fingering": 2},
+
+    {"kind": "note", "pitch": 60, "spelling": "C4", "onset_beats": 28, "duration_beats": 4, "fingering": 1}
+  ],
+  "phrases": [
+    {"id": "p1", "start_beat": 0, "end_beat": 8, "title_he": "משפט 1 (תיבות 1–2)"},
+    {"id": "p2", "start_beat": 8, "end_beat": 16, "title_he": "משפט 2 (תיבות 3–4)"},
+    {"id": "p3", "start_beat": 16, "end_beat": 24, "title_he": "משפט 3 (תיבות 5–6)"},
+    {"id": "p4", "start_beat": 24, "end_beat": 32, "title_he": "משפט 4 (תיבות 7–8)"}
+  ]
+}

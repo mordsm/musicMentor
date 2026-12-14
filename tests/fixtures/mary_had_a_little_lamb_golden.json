@@ -1,0 +1,46 @@
+{
+  "description": "Independent golden reference for traditional public-domain Mary Had a Little Lamb (C major, 4/4, 8 bars, 26 notes) verified against standard public-domain primer notation.",
+  "reference_source": "Traditional melody (Sarah Josepha Hale 1830 / Lowell Mason 1830s, Public Domain)",
+  "meter": [4, 4],
+  "clef": "treble",
+  "hand": "right",
+  "bar_count": 8,
+  "total_beats": 32,
+  "expected_spellings": [
+    "E4", "D4", "C4", "D4",
+    "E4", "E4", "E4",
+    "D4", "D4", "D4",
+    "E4", "G4", "G4",
+    "E4", "D4", "C4", "D4",
+    "E4", "E4", "E4", "E4",
+    "D4", "D4", "E4", "D4",
+    "C4"
+  ],
+  "expected_midi_pitches": [
+    64, 62, 60, 62,
+    64, 64, 64,
+    62, 62, 62,
+    64, 67, 67,
+    64, 62, 60, 62,
+    64, 64, 64, 64,
+    62, 62, 64, 62,
+    60
+  ],
+  "expected_durations_beats": [
+    1, 1, 1, 1,
+    1, 1, 2,
+    1, 1, 2,
+    1, 1, 2,
+    1, 1, 1, 1,
+    1, 1, 1, 1,
+    1, 1, 1, 1,
+    4
+  ],
+  "expected_bars_note_counts": [4, 3, 3, 3, 4, 4, 4, 1],
+  "expected_phrase_ranges": [
+    {"id": "p1", "start_beat": 0, "end_beat": 8, "note_count": 7},
+    {"id": "p2", "start_beat": 8, "end_beat": 16, "note_count": 6},
+    {"id": "p3", "start_beat": 16, "end_beat": 24, "note_count": 8},
+    {"id": "p4", "start_beat": 24, "end_beat": 32, "note_count": 5}
+  ]
+}
