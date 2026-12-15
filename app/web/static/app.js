@@ -43,15 +43,18 @@
     selectedPhraseIndex: 0,
     speed: 1.0,
     metronomeEnabled: false,
-    showHebrewNames: false,
-    showFingering: false,
+    theme: window.localStorage.getItem("music_mentor_theme") || "dark",
+    showHebrewNames: true,
+    showFingering: true,
     zoom: 1.0,
     highContrast: false,
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     isPlaying: false,
     activeEventIndex: null,
     activePitch: null,
+    activeFinger: null,
     targetPitch: null,
+    targetFinger: null,
     hintKeyPitch: null,
     noteVisualMap: new Map(),
     midiStatus: { mode: "disconnected", device_name: null },
@@ -155,6 +158,7 @@
     hintCounterBadge: document.getElementById("hint-counter-badge"),
     btnHebrewNames: document.getElementById("btn-hebrew-names"),
     btnFingering: document.getElementById("btn-fingering"),
+    themeSelect: document.getElementById("theme-select"),
     zoomSelect: document.getElementById("zoom-select"),
     btnHighContrast: document.getElementById("btn-high-contrast"),
     btnReducedMotion: document.getElementById("btn-reduced-motion"),
@@ -425,6 +429,7 @@
       els.teacherPromptMain.textContent = state.isPlaying ? "הקשב למנגינה ועקוב אחרי התווים" : "הקשב למנגינה (מצב הדגמה)";
       els.teacherPromptSub.textContent = `${scope?.title_he || ""} · מהירות ${Math.round(state.speed * 100)}%`;
       state.targetPitch = null;
+      state.targetFinger = null;
       return;
     }
 
@@ -435,16 +440,19 @@
         const fingerPart = target.fingering ? `אצבע ${target.fingering} · ` : "";
         els.teacherPromptSub.textContent = `${fingerPart}${handHe} · תו ${state.waitCursor + 1} מתוך ${scopeNotes.length} (ללא לחץ זמן)`;
         state.targetPitch = target.pitch;
+        state.targetFinger = target.fingering || null;
       } else {
         els.teacherPromptMain.textContent = "מצב לימוד — המתנה לתו נכון";
         els.teacherPromptSub.textContent = `${handHe} · לחץ ״התחל תרגול״ או נגן את התו הראשון`;
         state.targetPitch = scopeNotes[0]?.pitch ?? null;
+        state.targetFinger = scopeNotes[0]?.fingering || null;
       }
       highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
       return;
     }
 
     state.targetPitch = null;
+    state.targetFinger = null;
     if (state.mode === "free_practice") {
       els.teacherPromptMain.textContent = "תרגול חופשי — נגן בחופשיות";
       els.teacherPromptSub.textContent = `${handHe} · ללא ציונים וללא לחץ זמן`;
@@ -649,9 +657,13 @@
       btn.setAttribute("aria-label", `${key.he} (${key.spelling}${key.middleC ? ", דו מרכזי" : ""})`);
       if (key.black && typeof key.leftPct === "number") btn.style.left = `${key.leftPct}%`;
 
+      const fingerBadge = document.createElement("span");
+      fingerBadge.className = "key-finger-badge";
+      fingerBadge.setAttribute("aria-hidden", "true");
+
       const activeBadge = document.createElement("span");
       activeBadge.className = "key-active-badge";
-      activeBadge.textContent = "▲ פעיל";
+      activeBadge.textContent = "★ רמז";
 
       const heSpan = document.createElement("span");
       heSpan.className = "key-he-label";
@@ -661,7 +673,7 @@
       subSpan.className = "key-sub-label";
       subSpan.textContent = allowNames ? key.spelling : "";
 
-      btn.append(activeBadge, heSpan, subSpan);
+      btn.append(fingerBadge, activeBadge, heSpan, subSpan);
       btn.addEventListener("click", () => {
         if (state.mode === "demo") {
           if (state.isPlaying) stopDemo();
@@ -692,7 +704,9 @@
   }
 
   function highlightKeyboardPitch(activePitch, hintPitch = state.hintKeyPitch) {
-    const showTarget = state.mode === "wait_for_note" && !isBlindEvaluationMode() && state.targetPitch !== null;
+    const blind = isBlindEvaluationMode();
+    const showTarget = state.mode === "wait_for_note" && !blind && state.targetPitch !== null;
+    const allowFinger = state.showFingering && !blind;
     els.virtualKeyboard.querySelectorAll(".piano-key").forEach((el) => {
       const midi = Number(el.dataset.midi);
       const isAct = activePitch !== null && midi === activePitch;
@@ -701,8 +715,18 @@
       el.classList.toggle("is-active", isAct);
       el.classList.toggle("is-hint", isHnt);
       el.classList.toggle("is-target", isTgt);
+
+      let fingerNum = null;
+      if (allowFinger) {
+        if (isAct && state.activeFinger) fingerNum = state.activeFinger;
+        else if (isTgt && state.targetFinger) fingerNum = state.targetFinger;
+      }
+      el.classList.toggle("has-finger", Boolean(fingerNum));
+      const fBadge = el.querySelector(".key-finger-badge");
+      if (fBadge) fBadge.textContent = fingerNum ? String(fingerNum) : "";
+
       const badge = el.querySelector(".key-active-badge");
-      if (badge) badge.textContent = isAct ? "▲ פעיל" : (isHnt ? "★ רמז" : "");
+      if (badge) badge.textContent = isHnt ? "★ רמז" : "";
     });
   }
 
@@ -790,12 +814,21 @@
     const showNamesOnStaff = state.showHebrewNames && !isBlindEvaluationMode();
     const showFingeringOnStaff = state.showFingering && !isBlindEvaluationMode();
     const hasMultiplePhrases = piece.phrases.length > 1;
+    const isDarkNotation = state.theme === "dark" || state.highContrast;
+    const staffLineColor = state.highContrast ? "#ffffff" : isDarkNotation ? "#64748b" : "#475569";
+    const noteInkColor = state.highContrast ? "#ffffff" : isDarkNotation ? "#f1f5f9" : "#111827";
+    const noteDimColor = isDarkNotation ? "#64748b" : "#94a3b8";
+    const annotColor = state.highContrast ? "#facc15" : isDarkNotation ? "#cbd5e1" : "#334155";
+    const activeAccentColor = state.highContrast ? "#ffea00" : "#3b82f6";
+
+    context.setFillStyle(noteInkColor);
+    context.setStrokeStyle(staffLineColor);
 
     visibleBars.forEach(({ bar, barIdx }, localIdx) => {
       const row = Math.floor(localIdx / barsPerRow);
       const col = localIdx % barsPerRow;
       const x = padX + (col === 0 ? 0 : firstBarLogicalW + (col - 1) * regularBarLogicalW);
-      const y = 16 + row * rowLogicalH;
+      const y = 18 + row * rowLogicalH;
       const width = col === 0 ? firstBarLogicalW : regularBarLogicalW;
 
       const inScope =
@@ -808,9 +841,10 @@
       barHit.setAttribute("y", String(y - 6));
       barHit.setAttribute("width", String(width + 4));
       barHit.setAttribute("height", "104");
-      barHit.setAttribute("rx", "6");
-      barHit.setAttribute("fill", scope && scope.id !== "__full__" && inScope ? "#eef5ff" : "transparent");
-      barHit.setAttribute("stroke", scope && scope.id !== "__full__" && inScope ? "#bfdbfe" : "none");
+      barHit.setAttribute("rx", "8");
+      const showBox = scope && scope.id !== "__full__" && inScope;
+      barHit.setAttribute("fill", showBox ? (isDarkNotation ? "rgba(37, 99, 235, 0.08)" : "#eef5ff") : "transparent");
+      barHit.setAttribute("stroke", showBox ? (isDarkNotation ? "rgba(59, 130, 246, 0.45)" : "#bfdbfe") : "none");
       barHit.setAttribute("stroke-width", "1.2");
       if (hasMultiplePhrases) {
         barHit.setAttribute("class", "staff-bar-clickable");
@@ -829,19 +863,22 @@
       underlayGroup.appendChild(barHit);
 
       const stave = new VF.Stave(x, y, width);
+      stave.setStyle({ fillStyle: staffLineColor, strokeStyle: staffLineColor });
       if (col === 0) {
         stave.addClef(piece.clef);
         if (localIdx === 0) stave.addTimeSignature(`${piece.meter[0]}/${piece.meter[1]}`);
       }
       if (barIdx === allBars.length - 1) stave.setEndBarType(VF.Barline.type.END);
+      context.setFillStyle(noteInkColor);
+      context.setStrokeStyle(staffLineColor);
       stave.setContext(context).draw();
 
       const barNum = document.createElementNS(svgNS, "text");
       barNum.setAttribute("x", String(x + 4));
       barNum.setAttribute("y", String(y + 12));
-      barNum.setAttribute("font-size", "9.5");
+      barNum.setAttribute("font-size", "9");
       barNum.setAttribute("font-weight", "700");
-      barNum.setAttribute("fill", inScope ? "#334155" : "#94a3b8");
+      barNum.setAttribute("fill", inScope ? annotColor : noteDimColor);
       barNum.setAttribute("stroke", "none");
       barNum.textContent = `תיבה ${barIdx + 1}`;
       overlayGroup.appendChild(barNum);
@@ -855,13 +892,14 @@
         if (ev.kind === "note" && ev.vexflow_accidental) {
           staveNote.addModifier(new VF.Accidental(ev.vexflow_accidental), 0);
         }
-        const color = inScope ? "#111827" : "#94a3b8";
+        const color = inScope ? noteInkColor : noteDimColor;
         staveNote.setStyle({ fillStyle: color, strokeStyle: color });
 
         if (ev.kind === "note" && showFingeringOnStaff && ev.fingering) {
           const fing = new VF.Annotation(String(ev.fingering))
             .setFont("Segoe UI", 10, "bold")
             .setVerticalJustification(VF.Annotation.VerticalJustify.TOP);
+          fing.setStyle({ fillStyle: annotColor, strokeStyle: "none" });
           staveNote.addModifier(fing, 0);
         }
         if (ev.kind === "note" && showNamesOnStaff) {
@@ -869,6 +907,7 @@
           const ann = new VF.Annotation(label)
             .setFont("Segoe UI", 9.5, "bold")
             .setVerticalJustification(VF.Annotation.VerticalJustify.BOTTOM);
+          ann.setStyle({ fillStyle: annotColor, strokeStyle: "none" });
           staveNote.addModifier(ann, 0);
         }
         return { ev, staveNote };
@@ -906,28 +945,45 @@
       }
     });
 
+    // Ensure VexFlow clef/time-sig paths inherit bright ink in dark theme
+    if (svgEl && isDarkNotation) {
+      svgEl.querySelectorAll("path, rect").forEach((node) => {
+        if (node.closest("#staff-underlay-layer") || node.closest("#staff-overlay-layer")) return;
+        const fill = node.getAttribute("fill");
+        const stroke = node.getAttribute("stroke");
+        if (fill === "#000000" || fill === "black" || fill === "#000") node.setAttribute("fill", noteInkColor);
+        if (stroke === "#000000" || stroke === "black" || stroke === "#000" || stroke === "#999999") {
+          node.setAttribute("stroke", staffLineColor);
+        }
+      });
+      svgEl.querySelectorAll("text").forEach((node) => {
+        if (node.closest("#staff-overlay-layer")) return;
+        node.setAttribute("fill", annotColor);
+      });
+    }
+
     const activeMarker = document.createElementNS(svgNS, "g");
     activeMarker.setAttribute("id", "active-staff-marker");
     activeMarker.setAttribute("visibility", "hidden");
 
+    const colGlow = document.createElementNS(svgNS, "rect");
+    colGlow.setAttribute("id", "active-staff-col");
+    colGlow.setAttribute("width", "30");
+    colGlow.setAttribute("height", "96");
+    colGlow.setAttribute("rx", "7");
+    colGlow.setAttribute("fill", state.highContrast ? "rgba(255, 234, 0, 0.2)" : "rgba(37, 99, 235, 0.22)");
+    colGlow.setAttribute("stroke", activeAccentColor);
+    colGlow.setAttribute("stroke-width", "1.4");
+
     const halo = document.createElementNS(svgNS, "circle");
     halo.setAttribute("id", "active-staff-halo");
-    halo.setAttribute("r", "12");
-    halo.setAttribute("fill", "rgba(217, 72, 15, 0.22)");
-    halo.setAttribute("stroke", "#bf360c");
-    halo.setAttribute("stroke-width", "3");
+    halo.setAttribute("r", "11");
+    halo.setAttribute("fill", state.highContrast ? "rgba(255, 234, 0, 0.35)" : "rgba(59, 130, 246, 0.35)");
+    halo.setAttribute("stroke", activeAccentColor);
+    halo.setAttribute("stroke-width", "2.5");
 
-    const arrow = document.createElementNS(svgNS, "text");
-    arrow.setAttribute("id", "active-staff-arrow");
-    arrow.setAttribute("text-anchor", "middle");
-    arrow.setAttribute("font-size", "13");
-    arrow.setAttribute("font-weight", "900");
-    arrow.setAttribute("fill", "#bf360c");
-    arrow.setAttribute("stroke", "none");
-    arrow.textContent = "▼";
-
-    activeMarker.append(halo, arrow);
-    overlayGroup.appendChild(activeMarker);
+    activeMarker.append(colGlow, halo);
+    underlayGroup.appendChild(activeMarker);
     if (svgEl) svgEl.appendChild(overlayGroup);
     if (state.activeEventIndex !== null) updateStaffMarker(state.activeEventIndex);
   }
@@ -935,24 +991,27 @@
   function updateStaffMarker(eventIndex) {
     state.activeEventIndex = eventIndex;
     const marker = document.getElementById("active-staff-marker");
+    const colGlow = document.getElementById("active-staff-col");
     const halo = document.getElementById("active-staff-halo");
-    const arrow = document.getElementById("active-staff-arrow");
-    if (!marker || !halo || !arrow) return;
+    if (!marker || !halo) return;
     const info = state.noteVisualMap.get(eventIndex);
     if (!info) {
       marker.setAttribute("visibility", "hidden");
       return;
     }
+    if (colGlow) {
+      colGlow.setAttribute("x", String(info.x - 15));
+      colGlow.setAttribute("y", String(info.barTopY - 2));
+    }
     halo.setAttribute("cx", String(info.x));
     halo.setAttribute("cy", String(info.y));
-    arrow.setAttribute("x", String(info.x));
-    arrow.setAttribute("y", String(info.barTopY + 12));
     marker.setAttribute("visibility", "visible");
   }
 
-  function setActiveVisual(eventIndex, pitch, labelText, barInfoText = null) {
+  function setActiveVisual(eventIndex, pitch, labelText, barInfoText = null, finger = null) {
     state.activeEventIndex = eventIndex;
     state.activePitch = pitch;
+    state.activeFinger = finger;
     updateStaffMarker(eventIndex);
     highlightKeyboardPitch(pitch, state.hintKeyPitch);
     els.activeNoteText.textContent = labelText || "—";
@@ -962,6 +1021,7 @@
   function clearActiveVisual() {
     state.activeEventIndex = null;
     state.activePitch = null;
+    state.activeFinger = null;
     updateStaffMarker(null);
     highlightKeyboardPitch(null, state.hintKeyPitch);
     els.activeNoteText.textContent = "—";
@@ -976,7 +1036,7 @@
     for (const p of state.profilesList) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "btn-compact profile-btn";
+      btn.className = "btn-studio btn-surface profile-btn";
       btn.textContent = p.display_name;
       btn.setAttribute("aria-current", p.profile_id === state.activeProfileId ? "true" : "false");
       btn.addEventListener("click", () => switchProfile(p.profile_id));
@@ -1037,7 +1097,6 @@
       btn.setAttribute("aria-current", step.step_id === state.currentStepId ? "true" : "false");
       btn.setAttribute("aria-label", `שלב ${idx + 1}: ${step.title_he} (${stageLabel})`);
       btn.title = `${step.title_he} — ${stageLabel}`;
-      btn.textContent = stage === "mastered" || stage === "retained" ? "✓" : String(idx + 1);
       btn.addEventListener("click", () => selectLessonStep(step.step_id, { persist: true }));
       els.lessonStepsBar.appendChild(btn);
     });
@@ -1335,9 +1394,9 @@
           const beatInBar = (ev.onset_beats % state.piece.meter[0]) + 1;
           const barText = `תיבה ${ev.bar_index + 1}, פעמה ${beatInBar}`;
           if (ev.kind === "note") {
-            setActiveVisual(ev.event_index, ev.pitch, `${ev.hebrew_name_with_octave} (${ev.spelling})`, barText);
+            setActiveVisual(ev.event_index, ev.pitch, `${ev.hebrew_name_with_octave} (${ev.spelling})`, barText, ev.fingering || null);
           } else {
-            setActiveVisual(ev.event_index, null, "הפסקה", barText);
+            setActiveVisual(ev.event_index, null, "הפסקה", barText, null);
           }
         }
       }
@@ -2266,7 +2325,7 @@
     options.forEach((opt, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "btn-compact phrase-btn";
+      btn.className = "btn-studio btn-surface phrase-btn";
       btn.textContent = opt.title_he;
       btn.setAttribute("aria-current", idx === state.selectedPhraseIndex ? "true" : "false");
       btn.addEventListener("click", () => {
@@ -2544,16 +2603,26 @@
       state.showFingering = !state.showFingering;
       updateToggleVisual(els.btnFingering, state.showFingering);
       renderStaff();
+      highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
     });
     els.zoomSelect.addEventListener("change", () => {
       state.zoom = Number(els.zoomSelect.value) || 1.0;
       renderStaff();
     });
-    els.btnHighContrast.addEventListener("click", () => {
-      state.highContrast = !state.highContrast;
-      document.documentElement.dataset.highContrast = String(state.highContrast);
-      updateToggleVisual(els.btnHighContrast, state.highContrast);
-    });
+      if (els.themeSelect) {
+        els.themeSelect.addEventListener("change", () => {
+          state.theme = els.themeSelect.value === "light" ? "light" : "dark";
+          window.localStorage.setItem("music_mentor_theme", state.theme);
+          document.documentElement.dataset.theme = state.theme;
+          renderStaff();
+        });
+      }
+      els.btnHighContrast.addEventListener("click", () => {
+        state.highContrast = !state.highContrast;
+        document.documentElement.dataset.highContrast = String(state.highContrast);
+        updateToggleVisual(els.btnHighContrast, state.highContrast);
+        renderStaff();
+      });
     els.btnReducedMotion.addEventListener("click", () => {
       state.reducedMotion = !state.reducedMotion;
       document.documentElement.dataset.reducedMotion = String(state.reducedMotion);
@@ -2623,7 +2692,11 @@
   }
 
   async function init() {
+    document.documentElement.dataset.theme = state.theme;
+    if (els.themeSelect) els.themeSelect.value = state.theme;
     document.documentElement.dataset.reducedMotion = String(state.reducedMotion);
+    updateToggleVisual(els.btnHebrewNames, state.showHebrewNames);
+    updateToggleVisual(els.btnFingering, state.showFingering);
     updateToggleVisual(els.btnReducedMotion, state.reducedMotion);
     bindEvents();
     connectMidiSse();
