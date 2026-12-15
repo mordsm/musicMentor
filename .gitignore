@@ -226,3 +226,7 @@ __marimo__/
 *.sqlite-shm
 *.sqlite3-wal
 *.sqlite3-shm
+
+# Local Cloudflare tunnel runtime state & logs
+.runtime/
+.wrangler/
