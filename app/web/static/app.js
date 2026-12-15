@@ -27,6 +27,11 @@
     "פה דיאז", "סול", "סול דיאז", "לה", "לה דיאז", "סי",
   ];
 
+  const MIDI_ENGLISH_NAMES = [
+    "C", "C sharp", "D", "D sharp", "E", "F",
+    "F sharp", "G", "G sharp", "A", "A sharp", "B",
+  ];
+
   // ---------------------------------------------------------------------------
   // State (all content derives strictly from PieceV1; profiles isolated in SQLite)
   // ---------------------------------------------------------------------------
@@ -82,11 +87,27 @@
     diagTaskIndex: 0,
     diagStartPerfS: 0,
     diagCapturedByTask: {},
-    // Interactive English Guide Mode
+    // Interactive English Guide Mode & Guided Learning Voice Coach
     explainMode: false,
     explainVoiceEnabled: true,
     explainHoveredEl: null,
+    coachVoiceEnabled: true,
+    noteConsecutiveWrong: 0,
   };
+
+  const STEP_COACH_INTROS = {
+    step_single_note: "Step 1: Single notes.",
+    step_short_seq: "Step 2: Short four-note opening motif.",
+    step_phrase_1: "Step 3: Phrase 1, measures 1 and 2.",
+    step_phrase_2: "Step 4: Phrase 2, measures 3 and 4.",
+    step_phrase_3: "Step 5: Phrase 3, measures 5 and 6.",
+    step_phrase_4: "Step 6: Phrase 4, measures 7 and 8.",
+    step_full_no_tempo: "Step 7: The full melody at your own pace.",
+    step_full_with_tempo: "Step 8: The full melody with the metronome.",
+  };
+
+  let coachAutoTimer = null;
+  let coachSpeakTimer = null;
 
   const STEP_ENGLISH_EXPLAINS = {
     step_single_note: "Step 1 of 8 — Single Notes: Meet Middle C, D, E, and G in Treble clef one note at a time with zero time pressure.",
@@ -179,6 +200,8 @@
     btnPracticeStart: document.getElementById("btn-practice-start"),
     btnPracticeFinish: document.getElementById("btn-practice-finish"),
     btnPracticeReset: document.getElementById("btn-practice-reset"),
+    btnCoachVoice: document.getElementById("btn-coach-voice"),
+    btnCoachSkip: document.getElementById("btn-coach-skip"),
     hintGroup: document.getElementById("hint-group"),
     btnHintPopover: document.getElementById("btn-hint-popover"),
     hintsPopover: document.getElementById("hints-popover"),
@@ -456,6 +479,58 @@
 
   function midiToFreq(midi) {
     return 440.0 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  function cancelCoachTimers() {
+    if (coachAutoTimer) {
+      window.clearTimeout(coachAutoTimer);
+      coachAutoTimer = null;
+    }
+    if (coachSpeakTimer) {
+      window.clearTimeout(coachSpeakTimer);
+      coachSpeakTimer = null;
+    }
+  }
+
+  function speakCoachEnglish(text, { delayMs = 0 } = {}) {
+    if (!state.coachVoiceEnabled || state.isPlaying || isBlindEvaluationMode() || state.explainMode) return;
+    if (!("speechSynthesis" in window) || !text) return;
+    if (coachSpeakTimer) {
+      window.clearTimeout(coachSpeakTimer);
+      coachSpeakTimer = null;
+    }
+    const run = () => {
+      if (!state.coachVoiceEnabled || state.isPlaying || isBlindEvaluationMode() || state.explainMode) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance(text);
+        utt.lang = "en-US";
+        utt.rate = 1.03;
+        utt.pitch = 1.0;
+        const voice = pickNaturalEnglishVoice();
+        if (voice) utt.voice = voice;
+        window.speechSynthesis.speak(utt);
+      } catch (_err) {
+        // Ignore TTS errors cleanly
+      }
+    };
+    if (delayMs > 0) coachSpeakTimer = window.setTimeout(run, delayMs);
+    else run();
+  }
+
+  function englishNameForMidi(midi) {
+    if (!Number.isInteger(midi) || midi < 0 || midi > 127) return `MIDI ${midi}`;
+    return `${MIDI_ENGLISH_NAMES[midi % 12]} ${Math.floor(midi / 12) - 1}`;
+  }
+
+  function coachAnnounceStepStart() {
+    if (state.mode !== "wait_for_note" || !state.piece) return;
+    const scopeNotes = getScopeNotes();
+    const first = scopeNotes[0];
+    if (!first) return;
+    const intro = STEP_COACH_INTROS[state.currentStepId] || "Let's practice this phrase.";
+    const fingerPart = first.fingering ? `, with finger ${first.fingering}` : "";
+    speakCoachEnglish(`${intro} Start by playing ${first.spelling}${fingerPart}.`, { delayMs: 120 });
   }
 
   function hebrewNameForMidi(midi) {
@@ -1322,13 +1397,14 @@
     updateProgressMetric();
   }
 
-  async function selectLessonStep(stepId, { persist = false, keepMode = false } = {}) {
+  async function selectLessonStep(stepId, { persist = false, keepMode = false, fromGuidedCoach = false } = {}) {
     if (!state.lessonBundle) return;
     const step = state.lessonBundle.steps.find((s) => s.step_id === stepId) || state.lessonBundle.steps[0];
     if (!step) return;
 
     const myNavSeq = ++stepNavSeq;
     attemptEvalSeq += 1; // Cancel any stale in-flight evaluation from previous step
+    cancelCoachTimers();
 
     stopDemo();
     state.currentStepId = step.step_id;
@@ -1340,7 +1416,18 @@
     }
 
     if (!keepMode) {
-      setMode(step.recommended_mode || "wait_for_note");
+      // When guided coach advances smoothly into Step 7, keep wait_for_note active so learner can play hands-free
+      const targetMode =
+        fromGuidedCoach && step.step_id === "step_full_no_tempo"
+          ? "wait_for_note"
+          : (step.recommended_mode || "wait_for_note");
+      setMode(targetMode, { fromUserClick: fromGuidedCoach });
+      if (fromGuidedCoach && targetMode === "rhythm_practice") {
+        speakCoachEnglish(
+          "Final step! Step 8 puts the full melody with the metronome. Click Start Practice whenever you are ready for the four-beat count-in.",
+          { delayMs: 250 }
+        );
+      }
     } else {
       updateTeacherPrompt();
       updateProgressMetric();
@@ -1646,11 +1733,13 @@
   // Practice Modes, Retention Check & Server Evaluation
   // ---------------------------------------------------------------------------
   function resetPracticeState({ clearFeedback = false } = {}) {
+    cancelCoachTimers();
     releaseAllAudioNodes();
     state.practiceActive = false;
     state.countInActive = false;
     state.waitCursor = 0;
     state.waitWrongCount = 0;
+    state.noteConsecutiveWrong = 0;
     state.waitStreak = 0;
     state.recordedNotes = [];
     state.activeHeldPitches.clear();
@@ -1670,14 +1759,14 @@
     }
   }
 
-  async function startPracticeAttempt() {
+  async function startPracticeAttempt({ preserveFeedback = false, announceCoach = false } = {}) {
     if (!state.piece) return;
     if (state.mode === "summary") {
-      setMode(state.lastPlayMode || "wait_for_note");
+      setMode(state.lastPlayMode || "wait_for_note", { fromUserClick: true });
       return;
     }
     stopDemo();
-    resetPracticeState({ clearFeedback: true });
+    resetPracticeState({ clearFeedback: !preserveFeedback });
 
     const scopeNotes = getScopeNotes();
     if (!scopeNotes.length) return;
@@ -1703,11 +1792,16 @@
       els.playbackStateText.textContent = `המתנה לתו 1 מתוך ${scopeNotes.length}`;
       updateStaffMarker(first.event_index);
       updateTeacherPrompt();
-      setFeedback({
-        tone: "neutral",
-        headline: `מוכן לנגינה — נגן את ${first.hebrew_name} (${first.spelling}) באורגן או במקלדת.`,
-        action: "ללא לחץ זמן.",
-      });
+      if (!preserveFeedback) {
+        setFeedback({
+          tone: "neutral",
+          headline: `מוכן לנגינה — נגן את ${first.hebrew_name} (${first.spelling}) באורגן או במקלדת.`,
+          action: "ללא לחץ זמן. נדרשים 90% ומעלה למעבר אוטומטי לשלב הבא (או לחץ ״דלג״).",
+        });
+      }
+      if (announceCoach) {
+        coachAnnounceStepStart();
+      }
       return;
     }
 
@@ -1935,20 +2029,57 @@
 
       if (ev.pitch !== expected.pitch) {
         state.waitWrongCount += 1;
+        state.noteConsecutiveWrong += 1;
         state.waitStreak = 0;
         const playedHe = hebrewNameForMidi(ev.pitch);
+        const playedEn = englishNameForMidi(ev.pitch);
         const diff = ev.pitch - expected.pitch;
         const dirHe = diff > 0 ? "שמאלה (נמוך יותר)" : "ימינה (גבוה יותר)";
-        setFeedback({
-          tone: "error",
-          headline: `ניגנת ${playedHe} במקום ${expected.hebrew_name_with_octave}.`,
-          expected: expected.hebrew_name_with_octave,
-          played: playedHe,
-          action: `זוז ${dirHe} אל ${expected.hebrew_name_with_octave}.`,
-        });
+        const dirEn = diff > 0 ? "lower" : "higher";
+        const fingerEn = expected.fingering ? `, finger ${expected.fingering}` : "";
+
+        // Progressive Teacher Feedback (Section 5):
+        // 1st wrong -> show note & direction; 2nd wrong -> highlight target key; 3rd+ wrong -> play target pitch + coach
+        if (state.noteConsecutiveWrong === 1) {
+          setFeedback({
+            tone: "error",
+            headline: `ניגנת ${playedHe} במקום ${expected.hebrew_name_with_octave}.`,
+            expected: expected.hebrew_name_with_octave,
+            played: playedHe,
+            action: `זוז ${dirHe} אל ${expected.hebrew_name_with_octave}.`,
+          });
+          speakCoachEnglish(`That was ${playedEn}. Move ${dirEn} to ${expected.spelling}${fingerEn}.`);
+        } else if (state.noteConsecutiveWrong === 2) {
+          state.hintKeyPitch = expected.pitch;
+          highlightKeyboardPitch(ev.pitch, expected.pitch);
+          setFeedback({
+            tone: "warning",
+            headline: `טעות שנייה ברצף — הקליד הנכון (${expected.hebrew_name_with_octave}) הודגש בירוק.`,
+            expected: expected.hebrew_name_with_octave,
+            played: playedHe,
+            action: `לחץ על הקליד המסומן ב־★ (${expected.spelling}).`,
+          });
+          speakCoachEnglish(`Look at the highlighted green key. Press ${expected.spelling}${fingerEn}.`);
+        } else {
+          state.hintKeyPitch = expected.pitch;
+          highlightKeyboardPitch(ev.pitch, expected.pitch);
+          ensureAudioContext().then(() => {
+            scheduleOrganNote(audioCtx, expected.pitch, audioCtx.currentTime + 0.04, 0.45, 0.25);
+          });
+          setFeedback({
+            tone: "warning",
+            headline: `הקשב לצליל של ${expected.hebrew_name_with_octave} ונסה לנגן אותו עכשיו.`,
+            expected: expected.hebrew_name_with_octave,
+            played: playedHe,
+            action: `התו המבוקש הוא ${expected.spelling} (מסומן בירוק).`,
+          });
+          speakCoachEnglish(`Listen to that pitch, then play ${expected.spelling}${fingerEn}.`, { delayMs: 540 });
+        }
         return;
       }
 
+      const recovered = state.noteConsecutiveWrong > 0;
+      state.noteConsecutiveWrong = 0;
       state.hintKeyPitch = null;
       state.waitCursor += 1;
       state.waitStreak += 1;
@@ -1966,6 +2097,14 @@
           headline: `✓ נכון! ניגנת ${expected.hebrew_name_with_octave}.`,
           action: `הבא: ${nextNote.hebrew_name} (${nextNote.spelling})`,
         });
+
+        const isIntroStep = state.currentStepId === "step_single_note" || state.currentStepId === "step_short_seq";
+        const nextFingerEn = nextNote.fingering ? `, finger ${nextNote.fingering}` : "";
+        if (isIntroStep || recovered) {
+          speakCoachEnglish(`Good! Next, ${nextNote.spelling}${nextFingerEn}.`);
+        } else if (state.waitStreak > 0 && state.waitStreak % 4 === 0) {
+          speakCoachEnglish(`Nice streak! ${state.waitStreak} in a row.`);
+        }
       }
       return;
     }
@@ -2228,6 +2367,63 @@
         showEnjoyment: Boolean(ev.scored && state.lastAttemptId),
       });
       els.playbackStateText.textContent = "בדיקת הניסיון הושלמה";
+
+      // Guided Learning Mode (wait_for_note): 90% Mastery Gate with Voice Coach!
+      // Below 90% -> announce & return automatically to start of step; >= 90% -> announce & advance automatically!
+      if (attemptMode === "wait_for_note" && ev.scored && ev.alignment) {
+        const pct = ev.alignment.accuracy_percent;
+        const passed90 = Boolean(ev.alignment.meets_90_percent);
+        const steps = state.lessonBundle?.steps || [];
+        const curIdx = steps.findIndex((s) => s.step_id === state.currentStepId);
+        const hasNextStep = curIdx >= 0 && curIdx + 1 < steps.length;
+        const scopeNotes = getScopeNotes();
+        const firstNote = scopeNotes[0];
+
+        if (!passed90) {
+          setFeedback({
+            tone: "warning",
+            headline: `הציון שלך היה ${pct}% (נדרשים 90% ומעלה) — חוזרים לתחילת השלב לניסיון נוסף.`,
+            action: "מתאפס לתו הראשון בעוד רגע… או לחץ ״דלג ⏭״ כדי לעבור שלב.",
+          });
+          const startCue = firstNote
+            ? ` Start again with ${firstNote.spelling}${firstNote.fingering ? `, finger ${firstNote.fingering}` : ""}.`
+            : "";
+          speakCoachEnglish(
+            `You scored ${pct} percent. We need at least 90 percent to move on, so let's restart this step from the beginning.${startCue}`
+          );
+          cancelCoachTimers();
+          coachAutoTimer = window.setTimeout(() => {
+            if (state.mode === "wait_for_note" && myEvalSeq === attemptEvalSeq) {
+              startPracticeAttempt({ preserveFeedback: true, announceCoach: false });
+            }
+          }, 1800);
+          announce(`ציון ${pct} אחוז. חוזרים לתחילת השלב.`);
+          return;
+        }
+
+        // Passed >= 90% in Guided Learning!
+        if (hasNextStep) {
+          const nextStep = steps[curIdx + 1];
+          setFeedback({
+            tone: "success",
+            headline: `✓ מצוין! עברת ב־${pct}% — עוברים אוטומטית לשלב ${curIdx + 2}!`,
+            action: `ממשיכים אל ${nextStep.title_he}…`,
+          });
+          speakCoachEnglish(`Great job! You scored ${pct} percent and passed Step ${curIdx + 1}. Moving on to Step ${curIdx + 2}.`);
+          cancelCoachTimers();
+          coachAutoTimer = window.setTimeout(() => {
+            if (state.mode === "wait_for_note" && myEvalSeq === attemptEvalSeq) {
+              selectLessonStep(nextStep.step_id, { persist: true, fromGuidedCoach: true });
+            }
+          }, 1900);
+          announce(`עברת בציון ${pct} אחוז. עובר לשלב הבא.`);
+          return;
+        }
+
+        // Final step passed >= 90%!
+        speakCoachEnglish(`Congratulations! You scored ${pct} percent and completed the entire first lesson!`);
+      }
+
       setMode("summary", { preserveSummary: true });
       announce(headline);
     } catch (err) {
@@ -2422,9 +2618,10 @@
   // ---------------------------------------------------------------------------
   // Mode & Phrase Selection
   // ---------------------------------------------------------------------------
-  function setMode(nextMode, { preserveSummary = false } = {}) {
+  function setMode(nextMode, { preserveSummary = false, fromUserClick = false } = {}) {
     if (!MODE_LABELS[nextMode]) return;
     closePopover(els.moreModesPopover);
+    cancelCoachTimers();
     stopDemo();
     state.mode = nextMode;
     if (nextMode !== "summary") {
@@ -2443,7 +2640,7 @@
     if (els.btnMoreModes) {
       const isExtra = EXTRA_MODES.has(nextMode);
       els.btnMoreModes.dataset.activeExtra = String(isExtra);
-      els.btnMoreModes.textContent = isExtra ? `${MODE_LABELS[nextMode]} ▾` : "עוד מצבים ▾";
+      els.btnMoreModes.textContent = isExtra ? `${MODE_LABELS[nextMode]} ▾` : "עוד ▾";
     }
 
     els.modeIndicatorChip.textContent = `מצב: ${MODE_LABELS[nextMode]}`;
@@ -2457,6 +2654,8 @@
     els.btnPlaySlow.hidden = !showDemoControls;
     els.btnStop.hidden = !showDemoControls;
     els.practiceActionRow.hidden = nextMode === "demo" || isSummary;
+    if (els.btnCoachVoice) els.btnCoachVoice.hidden = nextMode !== "wait_for_note";
+    if (els.btnCoachSkip) els.btnCoachSkip.hidden = nextMode !== "wait_for_note";
     els.hintGroup.hidden = nextMode === "free_practice" || nextMode === "demo" || nextMode === "retention_check" || isSummary;
 
     els.metricRhythmWrap.hidden = nextMode !== "rhythm_practice";
@@ -2486,7 +2685,7 @@
     } else if (nextMode === "wait_for_note") {
       renderStaff();
       renderVirtualKeyboard();
-      startPracticeAttempt();
+      startPracticeAttempt({ announceCoach: fromUserClick });
       announce(`עברת למצב: ${MODE_LABELS[nextMode]}`);
       return;
     } else if (nextMode === "rhythm_practice") {
@@ -2776,7 +2975,9 @@
 
     // Mode, MIDI & Practice wiring
     document.querySelectorAll(".mode-btn").forEach((btn) => {
-      btn.addEventListener("click", () => setMode(btn.dataset.mode, { preserveSummary: btn.dataset.mode === "summary" }));
+      btn.addEventListener("click", () =>
+        setMode(btn.dataset.mode, { preserveSummary: btn.dataset.mode === "summary", fromUserClick: true })
+      );
     });
 
     els.btnMidiRefresh.addEventListener("click", () => refreshMidiDevices({ autoConnect: false }));
@@ -2802,12 +3003,39 @@
       btn.addEventListener("click", () => runSimulationScenario(btn.dataset.sim));
     });
 
-    els.btnPracticeStart.addEventListener("click", () => startPracticeAttempt());
+    els.btnPracticeStart.addEventListener("click", () =>
+      startPracticeAttempt({ announceCoach: state.mode === "wait_for_note" })
+    );
     els.btnPracticeFinish.addEventListener("click", () => finishPracticeAttempt());
     els.btnPracticeReset.addEventListener("click", () => {
-      if (state.mode === "wait_for_note") startPracticeAttempt();
+      if (state.mode === "wait_for_note") startPracticeAttempt({ announceCoach: true });
       else resetPracticeState({ clearFeedback: true });
     });
+    if (els.btnCoachVoice) {
+      els.btnCoachVoice.addEventListener("click", () => {
+        state.coachVoiceEnabled = !state.coachVoiceEnabled;
+        updateToggleVisual(els.btnCoachVoice, state.coachVoiceEnabled);
+        if (!state.coachVoiceEnabled) {
+          cancelCoachTimers();
+          stopExplainSpeech();
+        } else if (state.mode === "wait_for_note") {
+          coachAnnounceStepStart();
+        }
+      });
+    }
+    if (els.btnCoachSkip) {
+      els.btnCoachSkip.addEventListener("click", () => {
+        cancelCoachTimers();
+        const steps = state.lessonBundle?.steps || [];
+        const idx = steps.findIndex((s) => s.step_id === state.currentStepId);
+        if (idx >= 0 && idx + 1 < steps.length) {
+          speakCoachEnglish(`Skipping to Step ${idx + 2}.`);
+          selectLessonStep(steps[idx + 1].step_id, { persist: true, fromGuidedCoach: true });
+        } else {
+          setFeedback({ tone: "neutral", headline: "אתה כבר בשלב האחרון של השיעור." });
+        }
+      });
+    }
     document.querySelectorAll(".hint-btn").forEach((btn) => {
       btn.addEventListener("click", () => requestHint(btn.dataset.hint));
     });

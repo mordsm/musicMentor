@@ -149,9 +149,26 @@ body {
   display: flex;
   flex-direction: column;
   font-family: "Segoe UI", "Heebo", "Arial", system-ui, sans-serif;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(180deg, rgba(9, 12, 19, 0.72) 0%, rgba(10, 13, 21, 0.80) 55%, rgba(8, 10, 16, 0.88) 100%),
+    url("/static/bg-music-studio.jpg");
+  background-size: cover;
+  background-position: center 45%;
+  background-attachment: fixed;
   color: var(--text);
   line-height: 1.35;
+}
+
+:root[data-theme="light"] body {
+  background-image:
+    linear-gradient(180deg, rgba(244, 247, 251, 0.84) 0%, rgba(244, 247, 251, 0.88) 100%),
+    url("/static/bg-music-studio.jpg");
+}
+
+:root[data-high-contrast="true"] body {
+  background-image: none;
+  background-color: #000000;
 }
 
 .visually-hidden:where(:not(:focus-within, :active)) {
@@ -195,10 +212,20 @@ body {
    Top Bar (Minimal Studio Chrome, ~42px)
    --------------------------------------------------------------------------- */
 .app-topbar {
-  background: var(--surface);
+  background: rgba(17, 21, 30, 0.82);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
   padding: 4px 16px;
   flex: 0 0 auto;
+}
+
+:root[data-theme="light"] .app-topbar {
+  background: rgba(255, 255, 255, 0.88);
+}
+
+:root[data-high-contrast="true"] .app-topbar {
+  background: #0a0a0a;
+  backdrop-filter: none;
 }
 
 .topbar-inner {
@@ -364,7 +391,8 @@ body {
 
 /* Row 1: Compact Lesson Progress Card */
 .lesson-progress-card {
-  background: var(--surface-deep);
+  background: rgba(9, 12, 18, 0.78);
+  backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 7px 14px 8px;
@@ -372,6 +400,15 @@ body {
   flex-direction: column;
   gap: 5px;
   flex: 0 0 auto;
+}
+
+:root[data-theme="light"] .lesson-progress-card {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+:root[data-high-contrast="true"] .lesson-progress-card {
+  background: #000000;
+  backdrop-filter: none;
 }
 
 .lesson-progress-top {
@@ -625,13 +662,23 @@ body {
 }
 
 .stage-notation-card {
-  background: var(--surface);
+  background: rgba(18, 22, 32, 0.82);
+  backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 10px 16px 10px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+:root[data-theme="light"] .stage-notation-card {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+:root[data-high-contrast="true"] .stage-notation-card {
+  background: #0a0a0a;
+  backdrop-filter: none;
 }
 
 /* Teacher Prompt */
@@ -1111,7 +1158,8 @@ body {
 }
 
 .metric-tile {
-  background: var(--surface);
+  background: rgba(18, 22, 32, 0.82);
+  backdrop-filter: blur(8px);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 6px 14px;
@@ -1121,6 +1169,15 @@ body {
   justify-content: center;
   gap: 1px;
   min-height: 48px;
+}
+
+:root[data-theme="light"] .metric-tile {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+:root[data-high-contrast="true"] .metric-tile {
+  background: #0a0a0a;
+  backdrop-filter: none;
 }
 
 .metric-tile-label {
