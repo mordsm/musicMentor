@@ -6,11 +6,14 @@
   const MODE_LABELS = {
     demo: "הדגמה",
     free_practice: "תרגול חופשי",
-    wait_for_note: "לימוד: המתנה לתו נכון",
+    wait_for_note: "לימוד",
     rhythm_practice: "תרגול קצב (מטרונום)",
-    independent_test: "מבחן עצמאי (ללא רמזים)",
-    retention_check: "מבחן שימור (שיעור הבא)",
+    independent_test: "מבחן עצמאי",
+    retention_check: "מבחן שימור",
+    summary: "סיכום",
   };
+
+  const EXTRA_MODES = new Set(["free_practice", "rhythm_practice", "retention_check"]);
 
   const STAGE_LABELS_HE = {
     exposed: "○ נחשף",
@@ -35,7 +38,8 @@
     activeProfileId: window.localStorage.getItem("music_mentor_active_profile") || "learner_1",
     activeProfile: null,
     currentStepId: "step_single_note",
-    mode: "demo",
+    mode: "wait_for_note",
+    lastPlayMode: "wait_for_note",
     selectedPhraseIndex: 0,
     speed: 1.0,
     metronomeEnabled: false,
@@ -47,6 +51,7 @@
     isPlaying: false,
     activeEventIndex: null,
     activePitch: null,
+    targetPitch: null,
     hintKeyPitch: null,
     noteVisualMap: new Map(),
     midiStatus: { mode: "disconnected", device_name: null },
@@ -57,12 +62,14 @@
     attemptStartPerfS: 0,
     waitCursor: 0,
     waitWrongCount: 0,
+    waitStreak: 0,
     recordedNotes: [],
     activeHeldPitches: new Map(),
     hintsUsed: 0,
     priorDemoUsedForRetention: false,
     disconnectedMidAttempt: false,
     lastAttemptId: null,
+    lastSummary: null,
     lastVisualFlashByPitch: new Map(),
     // Soft daily session timer (10-20 min guidance)
     sessionSeconds: 0,
@@ -79,16 +86,33 @@
   let playbackRafId = null;
   let countInTimers = [];
   let playbackSchedule = [];
+  let playbackStartCtxTime = 0;
   let playbackEndCtxTime = 0;
   let syncDriftsMs = [];
   let midiEventSource = null;
   let diagCountdownInterval = null;
 
   const els = {
+    // Top bar & drawers
+    topbarProfileName: document.getElementById("topbar-profile-name"),
+    btnOpenProfile: document.getElementById("btn-open-profile"),
+    btnOpenSettings: document.getElementById("btn-open-settings"),
+    profileDrawer: document.getElementById("profile-drawer"),
+    btnCloseProfile: document.getElementById("btn-close-profile"),
+    settingsDrawer: document.getElementById("settings-drawer"),
+    btnCloseSettings: document.getElementById("btn-close-settings"),
+    settingsMidiStatus: document.getElementById("settings-midi-status"),
+    profileRetentionCard: document.getElementById("profile-retention-card"),
+    btnOpenDiagnosisProfile: document.getElementById("btn-open-diagnosis-profile"),
+    // Lesson strip
     subtitle: document.getElementById("piece-subtitle"),
+    stepCounterText: document.getElementById("step-counter-text"),
+    activePhraseChip: document.getElementById("active-phrase-chip"),
     statusLive: document.getElementById("status-live"),
     sessionTimerText: document.getElementById("session-timer-text"),
     btnTimerToggle: document.getElementById("btn-timer-toggle"),
+    lessonStepsBar: document.getElementById("lesson-steps-bar"),
+    // Profile drawer fields
     profileButtons: document.getElementById("profile-buttons"),
     profileRenameInput: document.getElementById("profile-rename-input"),
     btnProfileRename: document.getElementById("btn-profile-rename"),
@@ -100,11 +124,15 @@
     profKnownNotes: document.getElementById("prof-known-notes"),
     profSkillsSummary: document.getElementById("prof-skills-summary"),
     profAttemptsSummary: document.getElementById("prof-attempts-summary"),
+    currentStepGoal: document.getElementById("current-step-goal"),
+    // Modes, Popovers & Actions
+    btnMoreModes: document.getElementById("btn-more-modes"),
+    moreModesPopover: document.getElementById("more-modes-popover"),
     btnOpenDiagnosis: document.getElementById("btn-open-diagnosis"),
+    btnMoreOptions: document.getElementById("btn-more-options"),
+    moreOptionsPopover: document.getElementById("more-options-popover"),
     btnStepPrev: document.getElementById("btn-step-prev"),
     btnStepNext: document.getElementById("btn-step-next"),
-    currentStepGoal: document.getElementById("current-step-goal"),
-    lessonStepsBar: document.getElementById("lesson-steps-bar"),
     midiDeviceSelect: document.getElementById("midi-device-select"),
     midiChannelSelect: document.getElementById("midi-channel-select"),
     btnMidiRefresh: document.getElementById("btn-midi-refresh"),
@@ -122,6 +150,8 @@
     btnPracticeFinish: document.getElementById("btn-practice-finish"),
     btnPracticeReset: document.getElementById("btn-practice-reset"),
     hintGroup: document.getElementById("hint-group"),
+    btnHintPopover: document.getElementById("btn-hint-popover"),
+    hintsPopover: document.getElementById("hints-popover"),
     hintCounterBadge: document.getElementById("hint-counter-badge"),
     btnHebrewNames: document.getElementById("btn-hebrew-names"),
     btnFingering: document.getElementById("btn-fingering"),
@@ -131,26 +161,54 @@
     btnPrevPhrase: document.getElementById("btn-prev-phrase"),
     btnNextPhrase: document.getElementById("btn-next-phrase"),
     phraseButtons: document.getElementById("phrase-buttons"),
-    modeIndicatorChip: document.getElementById("mode-indicator-chip"),
+    // Center teaching stage
+    stagePlayView: document.getElementById("stage-play-view"),
+    stageSummaryView: document.getElementById("stage-summary-view"),
+    teacherPrompt: document.getElementById("teacher-prompt"),
+    teacherPromptMain: document.getElementById("teacher-prompt-main"),
+    teacherPromptSub: document.getElementById("teacher-prompt-sub"),
+    demoProgressWrap: document.getElementById("demo-progress-wrap"),
+    demoProgressFill: document.getElementById("demo-progress-fill"),
+    staffMetaChip: document.getElementById("staff-meta-chip"),
+    staffPhrasePills: document.getElementById("staff-phrase-pills"),
+    staffClickTip: document.getElementById("staff-click-tip"),
+    staffCanvas: document.getElementById("staff-canvas"),
+    virtualKeyboard: document.getElementById("virtual-keyboard"),
+    // Inline feedback
     feedbackBanner: document.getElementById("feedback-banner"),
     feedbackHeadline: document.getElementById("feedback-headline"),
     feedbackAction: document.getElementById("feedback-action"),
     feedbackPair: document.getElementById("feedback-pair"),
     feedbackExpected: document.getElementById("feedback-expected"),
     feedbackPlayed: document.getElementById("feedback-played"),
+    streakChip: document.getElementById("streak-chip"),
+    // Summary view
+    summaryScopeLabel: document.getElementById("summary-scope-label"),
+    summaryHeadline: document.getElementById("summary-headline"),
+    summaryStatusBadge: document.getElementById("summary-status-badge"),
+    summaryAccuracy: document.getElementById("summary-accuracy"),
+    summaryRhythmBox: document.getElementById("summary-rhythm-box"),
+    summaryRhythm: document.getElementById("summary-rhythm"),
+    summaryHintsOverlap: document.getElementById("summary-hints-overlap"),
+    summaryRecommendation: document.getElementById("summary-recommendation"),
     enjoymentRow: document.getElementById("enjoyment-row"),
     enjoymentSavedMsg: document.getElementById("enjoyment-saved-msg"),
+    btnSummaryRepeat: document.getElementById("btn-summary-repeat"),
+    btnSummarySlow: document.getElementById("btn-summary-slow"),
+    btnSummaryNext: document.getElementById("btn-summary-next"),
+    // Bottom metrics & compatibility spans
+    metricAccuracy: document.getElementById("metric-accuracy"),
+    metricProgress: document.getElementById("metric-progress"),
+    effectiveBpmText: document.getElementById("effective-bpm-text"),
+    metricRhythmWrap: document.getElementById("metric-rhythm-wrap"),
+    metricRhythm: document.getElementById("metric-rhythm"),
+    metricBlockWrap: document.getElementById("metric-block-wrap"),
+    metricBlockStatus: document.getElementById("metric-block-status"),
+    modeIndicatorChip: document.getElementById("mode-indicator-chip"),
     playbackStateText: document.getElementById("playback-state-text"),
     activeNoteText: document.getElementById("active-note-text"),
     activeBarText: document.getElementById("active-bar-text"),
-    effectiveBpmText: document.getElementById("effective-bpm-text"),
-    metricAccuracy: document.getElementById("metric-accuracy"),
-    metricRhythm: document.getElementById("metric-rhythm"),
     metricHintsOverlap: document.getElementById("metric-hints-overlap"),
-    metricBlockStatus: document.getElementById("metric-block-status"),
-    staffMetaChip: document.getElementById("staff-meta-chip"),
-    staffCanvas: document.getElementById("staff-canvas"),
-    virtualKeyboard: document.getElementById("virtual-keyboard"),
     pieceSource: document.getElementById("piece-source"),
     pieceLicense: document.getElementById("piece-license"),
     syllabusNote: document.getElementById("syllabus-note"),
@@ -171,6 +229,79 @@
     btnResetConfirm: document.getElementById("btn-reset-confirm"),
     btnResetCancel: document.getElementById("btn-reset-cancel"),
   };
+
+  // ---------------------------------------------------------------------------
+  // Modern Web Guidance: Dialog Light-Dismiss & Popover Fallbacks
+  // ---------------------------------------------------------------------------
+  function wireDialogLightDismiss(dialogEl, triggerBtn = null, onAfterClose = null) {
+    if (!dialogEl) return;
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      dialogEl.addEventListener("click", (event) => {
+        if (event.target !== dialogEl) return;
+        const rect = dialogEl.getBoundingClientRect();
+        const inside =
+          rect.top <= event.clientY &&
+          event.clientY <= rect.top + rect.height &&
+          rect.left <= event.clientX &&
+          event.clientX <= rect.left + rect.width;
+        if (!inside) dialogEl.close();
+      });
+    }
+    dialogEl.addEventListener("close", () => {
+      if (triggerBtn) triggerBtn.setAttribute("aria-expanded", "false");
+      if (typeof onAfterClose === "function") onAfterClose();
+    });
+  }
+
+  function openSideDrawer(dialogEl, triggerBtn) {
+    if (!dialogEl || dialogEl.open) return;
+    if (triggerBtn) triggerBtn.setAttribute("aria-expanded", "true");
+    dialogEl.showModal();
+  }
+
+  const HAS_NATIVE_POPOVER = Object.hasOwn(HTMLElement.prototype, "popover");
+
+  function closePopover(popEl) {
+    if (!popEl) return;
+    if (HAS_NATIVE_POPOVER) {
+      if (popEl.matches(":popover-open")) popEl.hidePopover();
+    } else {
+      popEl.classList.remove(":popover-open");
+    }
+  }
+
+  function wirePopoverFallback(triggerBtn, popEl) {
+    if (!triggerBtn || !popEl) return;
+    if (HAS_NATIVE_POPOVER) {
+      popEl.addEventListener("toggle", (ev) => {
+        triggerBtn.setAttribute("aria-expanded", String(ev.newState === "open"));
+      });
+      return;
+    }
+    triggerBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const willOpen = !popEl.classList.contains(":popover-open");
+      document.querySelectorAll(".app-popover").forEach((p) => p.classList.remove(":popover-open"));
+      if (willOpen) popEl.classList.add(":popover-open");
+      triggerBtn.setAttribute("aria-expanded", String(willOpen));
+    });
+    document.addEventListener("click", (ev) => {
+      if (!popEl.contains(ev.target) && ev.target !== triggerBtn) {
+        popEl.classList.remove(":popover-open");
+        triggerBtn.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
+  function isAnyModalOpen() {
+    return (
+      state.diagOpen ||
+      Boolean(els.diagnosisDialog?.open) ||
+      Boolean(els.resetDialog?.open) ||
+      Boolean(els.profileDrawer?.open) ||
+      Boolean(els.settingsDrawer?.open)
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -246,6 +377,7 @@
   }
 
   function updateToggleVisual(button, pressed) {
+    if (!button) return;
     button.setAttribute("aria-pressed", String(pressed));
     const dot = button.querySelector(".toggle-dot");
     if (dot) dot.textContent = pressed ? "●" : "○";
@@ -254,11 +386,83 @@
   function updateEffectiveBpmDisplay() {
     if (!state.piece) return;
     const eff = Math.round(state.piece.tempo_bpm * state.speed);
-    els.effectiveBpmText.textContent = `${eff} BPM (${Math.round(state.speed * 100)}%)`;
+    els.effectiveBpmText.textContent = `${eff} BPM`;
   }
 
   function isBlindEvaluationMode() {
     return state.mode === "independent_test" || state.mode === "retention_check";
+  }
+
+  function updateProgressMetric() {
+    const total = getScopeNotes().length;
+    if (state.mode === "wait_for_note") {
+      els.metricProgress.textContent = `${Math.min(state.waitCursor, total)}/${total}`;
+    } else if (state.mode === "demo") {
+      els.metricProgress.textContent = total ? `${total} תווים` : "—";
+    } else {
+      els.metricProgress.textContent = `${state.recordedNotes.length}/${total}`;
+    }
+  }
+
+  function updateStreakUI() {
+    if (state.mode === "wait_for_note" && state.waitStreak >= 2) {
+      els.streakChip.hidden = false;
+      els.streakChip.textContent = `✓ ${state.waitStreak} תווים נכונים ברצף`;
+    } else {
+      els.streakChip.hidden = true;
+      els.streakChip.textContent = "";
+    }
+  }
+
+  function updateTeacherPrompt() {
+    if (!state.piece) return;
+    els.teacherPrompt.dataset.mode = state.mode;
+    const handHe = state.piece.hand === "right" ? "יד ימין" : "יד שמאל";
+    const scope = getCurrentScope();
+    const scopeNotes = getScopeNotes();
+
+    if (state.mode === "demo") {
+      els.teacherPromptMain.textContent = state.isPlaying ? "הקשב למנגינה ועקוב אחרי התווים" : "הקשב למנגינה (מצב הדגמה)";
+      els.teacherPromptSub.textContent = `${scope?.title_he || ""} · מהירות ${Math.round(state.speed * 100)}%`;
+      state.targetPitch = null;
+      return;
+    }
+
+    if (state.mode === "wait_for_note") {
+      const target = scopeNotes[Math.min(state.waitCursor, Math.max(0, scopeNotes.length - 1))];
+      if (target && state.practiceActive) {
+        els.teacherPromptMain.textContent = `נגן את התו ${target.hebrew_name} (${target.spelling})`;
+        const fingerPart = target.fingering ? `אצבע ${target.fingering} · ` : "";
+        els.teacherPromptSub.textContent = `${fingerPart}${handHe} · תו ${state.waitCursor + 1} מתוך ${scopeNotes.length} (ללא לחץ זמן)`;
+        state.targetPitch = target.pitch;
+      } else {
+        els.teacherPromptMain.textContent = "מצב לימוד — המתנה לתו נכון";
+        els.teacherPromptSub.textContent = `${handHe} · לחץ ״התחל תרגול״ או נגן את התו הראשון`;
+        state.targetPitch = scopeNotes[0]?.pitch ?? null;
+      }
+      highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
+      return;
+    }
+
+    state.targetPitch = null;
+    if (state.mode === "free_practice") {
+      els.teacherPromptMain.textContent = "תרגול חופשי — נגן בחופשיות";
+      els.teacherPromptSub.textContent = `${handHe} · ללא ציונים וללא לחץ זמן`;
+    } else if (state.mode === "rhythm_practice") {
+      els.teacherPromptMain.textContent = state.countInActive
+        ? "ספירה מקדימה במטרונום — התכונן!"
+        : state.practiceActive
+          ? "נגן את המקטע בקצב המטרונום"
+          : "תרגול קצב עם מטרונום";
+      els.teacherPromptSub.textContent = `4 פעמות ספירה מקדימה · ${Math.round(state.piece.tempo_bpm * state.speed)} BPM · סף 0.25 פעמה`;
+    } else if (state.mode === "independent_test") {
+      els.teacherPromptMain.textContent = "נגן את המשפט כולו (מבחן עצמאי)";
+      els.teacherPromptSub.textContent = "ללא רמזים במהלך הביצוע · המשוב יוצג בסיום · נדרשים 2 ביצועים של 90% ומעלה";
+    } else if (state.mode === "retention_check") {
+      els.teacherPromptMain.textContent = "מבחן שימור — נגן מהזיכרון והחמשה";
+      els.teacherPromptSub.textContent = "ללא רמזים וללא הדגמה מקדימה · סף שימור 80% ומעלה";
+    }
+    highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
   }
 
   function setFeedback({ tone = "neutral", headline, action = "", expected = null, played = null, showEnjoyment = false }) {
@@ -277,12 +481,41 @@
       els.enjoymentSavedMsg.textContent = "";
       document.querySelectorAll(".enjoy-btn").forEach((b) => b.setAttribute("aria-pressed", "false"));
     }
+    updateStreakUI();
   }
 
   function updateHintCounterUI() {
-    els.hintCounterBadge.textContent = `רמזים בניסיון: ${state.hintsUsed}`;
+    els.hintCounterBadge.textContent = String(state.hintsUsed);
     const overlaps = state.recordedNotes.filter((n) => n.overlapped).length;
     els.metricHintsOverlap.textContent = `${state.hintsUsed} רמזים · ${overlaps} חפיפות`;
+  }
+
+  function renderSummaryView() {
+    const s = state.lastSummary;
+    if (!s) {
+      els.summaryScopeLabel.textContent = "סיכום ביצוע";
+      els.summaryHeadline.textContent = "טרם הושלם ניסיון במפגש זה";
+      els.summaryStatusBadge.dataset.tone = "neutral";
+      els.summaryStatusBadge.textContent = "ממתין לביצוע";
+      els.summaryAccuracy.textContent = "—";
+      els.summaryRhythmBox.hidden = false;
+      els.summaryRhythm.textContent = "— (ללא ציון קצב)";
+      els.summaryHintsOverlap.textContent = "0 רמזים · 0 חפיפות";
+      els.summaryRecommendation.textContent = "נגן ניסיון במצב לימוד, תרגול קצב או מבחן עצמאי כדי לצפות כאן בניתוח המפורט ובדירוג האישי.";
+      els.enjoymentRow.hidden = true;
+      return;
+    }
+
+    els.summaryScopeLabel.textContent = `${s.stepTitle} · ${s.scopeTitle} · ${MODE_LABELS[s.mode] || s.mode}`;
+    els.summaryHeadline.textContent = s.headline;
+    els.summaryStatusBadge.dataset.tone = s.tone;
+    els.summaryStatusBadge.textContent = s.statusLabel;
+    els.summaryAccuracy.textContent = s.accuracyText;
+    els.summaryRhythmBox.hidden = !s.rhythmRelevant;
+    els.summaryRhythm.textContent = s.rhythmText;
+    els.summaryHintsOverlap.textContent = s.hintsOverlapText;
+    els.summaryRecommendation.textContent = s.recommendation;
+    els.enjoymentRow.hidden = !(s.showEnjoyment && state.lastAttemptId);
   }
 
   // ---------------------------------------------------------------------------
@@ -459,20 +692,34 @@
   }
 
   function highlightKeyboardPitch(activePitch, hintPitch = state.hintKeyPitch) {
+    const showTarget = state.mode === "wait_for_note" && !isBlindEvaluationMode() && state.targetPitch !== null;
     els.virtualKeyboard.querySelectorAll(".piano-key").forEach((el) => {
       const midi = Number(el.dataset.midi);
       const isAct = activePitch !== null && midi === activePitch;
       const isHnt = !isAct && hintPitch !== null && midi === hintPitch;
+      const isTgt = !isAct && !isHnt && showTarget && midi === state.targetPitch;
       el.classList.toggle("is-active", isAct);
       el.classList.toggle("is-hint", isHnt);
+      el.classList.toggle("is-target", isTgt);
       const badge = el.querySelector(".key-active-badge");
       if (badge) badge.textContent = isAct ? "▲ פעיל" : (isHnt ? "★ רמז" : "");
     });
   }
 
   // ---------------------------------------------------------------------------
-  // VexFlow Musical Staff Renderer (14px -> 28px line spacing)
+  // VexFlow Musical Staff Renderer (14px -> 28px line spacing, LTR, clickable bars)
   // ---------------------------------------------------------------------------
+  function findPhraseIndexForBar(bar) {
+    const options = getScopeOptions();
+    for (let i = 1; i < options.length; i += 1) {
+      const opt = options[i];
+      if (bar.start_beat >= opt.start_beat - 1e-6 && bar.end_beat <= opt.end_beat + 1e-6) {
+        return i;
+      }
+    }
+    return 0;
+  }
+
   function renderStaff() {
     if (!state.piece) return;
     if (!VF) {
@@ -485,19 +732,37 @@
 
     const piece = state.piece;
     const scope = getCurrentScope();
-    const bars = piece.bars;
-    const barsPerRow = Math.min(4, Math.max(1, bars.length));
-    const rowCount = Math.ceil(bars.length / barsPerRow);
+    const allBars = piece.bars;
+    const isMobile = window.innerWidth <= 760;
 
-    const BASE_SCALE = 1.4;
+    // Show active phrase cleanly when a specific phrase is selected (or on mobile)
+    // so staff stays large, legible, and fits 1366x768 without vertical scrolling!
+    let visibleBars = allBars.map((bar, barIdx) => ({ bar, barIdx }));
+    if (scope && scope.id !== "__full__") {
+      const scoped = visibleBars.filter(
+        ({ bar }) => bar.start_beat >= scope.start_beat - 1e-6 && bar.end_beat <= scope.end_beat + 1e-6
+      );
+      if (scoped.length > 0) visibleBars = scoped;
+    } else if (isMobile && piece.phrases.length > 0 && visibleBars.length > 2) {
+      const p0 = piece.phrases[0];
+      const scoped = visibleBars.filter(
+        ({ bar }) => bar.start_beat >= p0.start_beat - 1e-6 && bar.end_beat <= p0.end_beat + 1e-6
+      );
+      if (scoped.length > 0) visibleBars = scoped;
+    }
+
+    const barsPerRow = isMobile ? Math.min(2, Math.max(1, visibleBars.length)) : Math.min(4, Math.max(1, visibleBars.length));
+    const rowCount = Math.ceil(visibleBars.length / barsPerRow);
+
+    const BASE_SCALE = 1.4; // 14px exact staff line spacing at 100%, 28px at 200%
     const totalScale = BASE_SCALE * state.zoom;
 
-    const padX = 24;
-    const firstBarLogicalW = bars.length === 1 ? 360 : 240;
-    const regularBarLogicalW = 200;
+    const padX = 16;
+    const firstBarLogicalW = visibleBars.length === 1 ? 340 : visibleBars.length === 2 ? 270 : 230;
+    const regularBarLogicalW = visibleBars.length === 2 ? 240 : 196;
     const rowLogicalW = firstBarLogicalW + (barsPerRow - 1) * regularBarLogicalW + padX * 2;
-    const rowLogicalH = 165;
-    const totalLogicalH = rowCount * rowLogicalH + 28;
+    const rowLogicalH = rowCount === 1 ? 120 : 114;
+    const totalLogicalH = rowCount * rowLogicalH + 14;
 
     const svgWidth = Math.round(rowLogicalW * totalScale);
     const svgHeight = Math.round(totalLogicalH * totalScale);
@@ -509,7 +774,7 @@
 
     const svgEl = els.staffCanvas.querySelector("svg");
     if (svgEl) {
-      svgEl.setAttribute("role", "img");
+      svgEl.setAttribute("role", "group");
       svgEl.setAttribute("aria-label", `חמשה מוזיקלית ליצירה ${piece.title_he}, משקל ${piece.meter[0]}/${piece.meter[1]}`);
       svgEl.dataset.lineSpacingPx = String(Number((10 * totalScale).toFixed(2)));
     }
@@ -524,45 +789,59 @@
 
     const showNamesOnStaff = state.showHebrewNames && !isBlindEvaluationMode();
     const showFingeringOnStaff = state.showFingering && !isBlindEvaluationMode();
+    const hasMultiplePhrases = piece.phrases.length > 1;
 
-    bars.forEach((bar, barIdx) => {
-      const row = Math.floor(barIdx / barsPerRow);
-      const col = barIdx % barsPerRow;
+    visibleBars.forEach(({ bar, barIdx }, localIdx) => {
+      const row = Math.floor(localIdx / barsPerRow);
+      const col = localIdx % barsPerRow;
       const x = padX + (col === 0 ? 0 : firstBarLogicalW + (col - 1) * regularBarLogicalW);
-      const y = 34 + row * rowLogicalH;
+      const y = 16 + row * rowLogicalH;
       const width = col === 0 ? firstBarLogicalW : regularBarLogicalW;
 
       const inScope =
-        bar.start_beat >= scope.start_beat - 1e-6 &&
-        bar.end_beat <= scope.end_beat + 1e-6;
+        !scope ||
+        (bar.start_beat >= scope.start_beat - 1e-6 && bar.end_beat <= scope.end_beat + 1e-6);
 
-      if (scope.id !== "__full__" && inScope) {
-        const rect = document.createElementNS(svgNS, "rect");
-        rect.setAttribute("x", String(x - 2));
-        rect.setAttribute("y", String(y - 12));
-        rect.setAttribute("width", String(width + 4));
-        rect.setAttribute("height", "126");
-        rect.setAttribute("rx", "6");
-        rect.setAttribute("fill", "#eef5ff");
-        rect.setAttribute("stroke", "#0b57d0");
-        rect.setAttribute("stroke-width", "1.5");
-        underlayGroup.appendChild(rect);
+      // Clickable bar surface (direct phrase selection by clicking on bars!)
+      const barHit = document.createElementNS(svgNS, "rect");
+      barHit.setAttribute("x", String(x - 2));
+      barHit.setAttribute("y", String(y - 6));
+      barHit.setAttribute("width", String(width + 4));
+      barHit.setAttribute("height", "104");
+      barHit.setAttribute("rx", "6");
+      barHit.setAttribute("fill", scope && scope.id !== "__full__" && inScope ? "#eef5ff" : "transparent");
+      barHit.setAttribute("stroke", scope && scope.id !== "__full__" && inScope ? "#bfdbfe" : "none");
+      barHit.setAttribute("stroke-width", "1.2");
+      if (hasMultiplePhrases) {
+        barHit.setAttribute("class", "staff-bar-clickable");
+        barHit.setAttribute("role", "button");
+        barHit.setAttribute("aria-label", `בחר משפט עבור תיבה ${barIdx + 1}`);
+        barHit.addEventListener("click", () => {
+          if (isBlindEvaluationMode() && state.practiceActive) return;
+          const targetIdx = findPhraseIndexForBar(bar);
+          if (targetIdx === state.selectedPhraseIndex) {
+            selectPhraseIndex(0);
+          } else {
+            selectPhraseIndex(targetIdx);
+          }
+        });
       }
+      underlayGroup.appendChild(barHit);
 
       const stave = new VF.Stave(x, y, width);
       if (col === 0) {
         stave.addClef(piece.clef);
-        if (barIdx === 0) stave.addTimeSignature(`${piece.meter[0]}/${piece.meter[1]}`);
+        if (localIdx === 0) stave.addTimeSignature(`${piece.meter[0]}/${piece.meter[1]}`);
       }
-      if (barIdx === bars.length - 1) stave.setEndBarType(VF.Barline.type.END);
+      if (barIdx === allBars.length - 1) stave.setEndBarType(VF.Barline.type.END);
       stave.setContext(context).draw();
 
       const barNum = document.createElementNS(svgNS, "text");
       barNum.setAttribute("x", String(x + 4));
-      barNum.setAttribute("y", String(y + 18));
-      barNum.setAttribute("font-size", "10");
+      barNum.setAttribute("y", String(y + 12));
+      barNum.setAttribute("font-size", "9.5");
       barNum.setAttribute("font-weight", "700");
-      barNum.setAttribute("fill", inScope ? "#1e293b" : "#94a3b8");
+      barNum.setAttribute("fill", inScope ? "#334155" : "#94a3b8");
       barNum.setAttribute("stroke", "none");
       barNum.textContent = `תיבה ${barIdx + 1}`;
       overlayGroup.appendChild(barNum);
@@ -588,7 +867,7 @@
         if (ev.kind === "note" && showNamesOnStaff) {
           const label = ev.is_middle_c ? `${ev.hebrew_name} ★` : ev.hebrew_name;
           const ann = new VF.Annotation(label)
-            .setFont("Segoe UI", 10, "bold")
+            .setFont("Segoe UI", 9.5, "bold")
             .setVerticalJustification(VF.Annotation.VerticalJustify.BOTTOM);
           staveNote.addModifier(ann, 0);
         }
@@ -597,7 +876,7 @@
 
       const voice = new VF.Voice({ num_beats: piece.meter[0], beat_value: piece.meter[1] }).setStrict(true);
       voice.addTickables(tickables.map((t) => t.staveNote));
-      new VF.Formatter().joinVoices([voice]).format([voice], Math.max(90, width - (col === 0 ? 78 : 28)));
+      new VF.Formatter().joinVoices([voice]).format([voice], Math.max(85, width - (col === 0 ? 74 : 26)));
       voice.draw(context, stave);
 
       for (const { ev, staveNote } of tickables) {
@@ -613,7 +892,8 @@
           hitCircle.setAttribute("fill", "transparent");
           hitCircle.setAttribute("stroke", "none");
           hitCircle.setAttribute("class", "staff-note-interactive");
-          hitCircle.addEventListener("click", () => {
+          hitCircle.addEventListener("click", (event) => {
+            event.stopPropagation();
             if (isBlindEvaluationMode() && state.practiceActive) return;
             if (state.mode === "retention_check") state.priorDemoUsedForRetention = true;
             if (state.isPlaying) stopDemo();
@@ -640,7 +920,7 @@
     const arrow = document.createElementNS(svgNS, "text");
     arrow.setAttribute("id", "active-staff-arrow");
     arrow.setAttribute("text-anchor", "middle");
-    arrow.setAttribute("font-size", "14");
+    arrow.setAttribute("font-size", "13");
     arrow.setAttribute("font-weight", "900");
     arrow.setAttribute("fill", "#bf360c");
     arrow.setAttribute("stroke", "none");
@@ -653,6 +933,7 @@
   }
 
   function updateStaffMarker(eventIndex) {
+    state.activeEventIndex = eventIndex;
     const marker = document.getElementById("active-staff-marker");
     const halo = document.getElementById("active-staff-halo");
     const arrow = document.getElementById("active-staff-arrow");
@@ -665,7 +946,7 @@
     halo.setAttribute("cx", String(info.x));
     halo.setAttribute("cy", String(info.y));
     arrow.setAttribute("x", String(info.x));
-    arrow.setAttribute("y", String(info.barTopY + 14));
+    arrow.setAttribute("y", String(info.barTopY + 12));
     marker.setAttribute("visibility", "visible");
   }
 
@@ -688,14 +969,14 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Profiles & Full Lesson Stepper
+  // Profiles & Compact 8-Segment Lesson Progress Bar
   // ---------------------------------------------------------------------------
   function renderProfilesUI() {
     els.profileButtons.innerHTML = "";
     for (const p of state.profilesList) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "btn profile-btn";
+      btn.className = "btn-compact profile-btn";
       btn.textContent = p.display_name;
       btn.setAttribute("aria-current", p.profile_id === state.activeProfileId ? "true" : "false");
       btn.addEventListener("click", () => switchProfile(p.profile_id));
@@ -705,6 +986,7 @@
     const prof = state.activeProfile;
     if (!prof) return;
 
+    els.topbarProfileName.textContent = prof.display_name || prof.profile_id;
     els.profileRenameInput.placeholder = `שנה את ״${prof.display_name}״`;
 
     const diagMap = {
@@ -725,10 +1007,12 @@
     const skills = Object.values(prof.mastered_skills || {});
     const masteredCount = skills.filter((s) => s === "mastered" || s === "retained").length;
     const retainedCount = skills.filter((s) => s === "retained").length;
-    els.profSkillsSummary.textContent = `${skills.length} נחשפו/בתרגול · ${masteredCount} בשליטה · ${retainedCount} שימרו`;
+    els.profSkillsSummary.textContent = `${skills.length} בתרגול · ${masteredCount} בשליטה · ${retainedCount} שימרו`;
     els.profAttemptsSummary.textContent = `${(prof.attempts || []).length} ניסיונות · ${(prof.retention_results || []).length} שימור`;
 
-    els.retentionDueBanner.hidden = !prof.retention_due;
+    const due = Boolean(prof.retention_due);
+    els.retentionDueBanner.hidden = !due;
+    if (els.profileRetentionCard) els.profileRetentionCard.hidden = !due;
     renderLessonStepsBar();
   }
 
@@ -738,21 +1022,22 @@
     const skills = state.activeProfile?.mastered_skills || {};
     els.lessonStepsBar.innerHTML = "";
 
-    steps.forEach((step) => {
-      const stage = skills[step.step_id] || null;
-      const stageLabel = stage ? (STAGE_LABELS_HE[stage] || stage) : "○ טרם התחיל";
+    const activeIdx = Math.max(0, steps.findIndex((s) => s.step_id === state.currentStepId));
+    els.stepCounterText.textContent = `שלב ${activeIdx + 1} מתוך ${steps.length}`;
+    els.btnStepPrev.disabled = activeIdx <= 0;
+    els.btnStepNext.disabled = activeIdx >= steps.length - 1;
+
+    steps.forEach((step, idx) => {
+      const stage = skills[step.step_id] || "";
+      const stageLabel = stage ? (STAGE_LABELS_HE[stage] || stage) : "טרם התחיל";
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "btn step-btn";
+      btn.className = "step-seg-btn";
+      btn.dataset.stage = stage;
       btn.setAttribute("aria-current", step.step_id === state.currentStepId ? "true" : "false");
-
-      const titleSpan = document.createElement("span");
-      titleSpan.textContent = step.title_he;
-      const tagSpan = document.createElement("span");
-      tagSpan.className = "step-stage-tag";
-      tagSpan.textContent = stageLabel;
-
-      btn.append(titleSpan, tagSpan);
+      btn.setAttribute("aria-label", `שלב ${idx + 1}: ${step.title_he} (${stageLabel})`);
+      btn.title = `${step.title_he} — ${stageLabel}`;
+      btn.textContent = stage === "mastered" || stage === "retained" ? "✓" : String(idx + 1);
       btn.addEventListener("click", () => selectLessonStep(step.step_id, { persist: true }));
       els.lessonStepsBar.appendChild(btn);
     });
@@ -768,17 +1053,19 @@
     }
     state.selectedPhraseIndex = idx;
 
-    els.subtitle.textContent = `${pieceObj.title_he} · גרסה ${pieceObj.revision} · ${pieceObj.note_count} תווים ב־${pieceObj.bar_count} ${pieceObj.bar_count === 1 ? "תיבה" : "תיבות"}`;
+    els.subtitle.textContent = pieceObj.title_he;
     const clefHe = pieceObj.clef === "treble" ? "מפתח סול" : "מפתח פה";
     const handHe = pieceObj.hand === "right" ? "יד ימין" : "יד שמאל";
     els.staffMetaChip.textContent = `${pieceObj.meter[0]}/${pieceObj.meter[1]} · ${clefHe} · ${handHe} · ${pieceObj.tempo_bpm} BPM`;
     els.pieceSource.textContent = pieceObj.source;
     els.pieceLicense.textContent = pieceObj.license;
+    els.staffClickTip.hidden = pieceObj.phrases.length <= 1;
 
     updateEffectiveBpmDisplay();
     renderPhraseButtons();
     renderVirtualKeyboard();
     renderStaff();
+    updateProgressMetric();
   }
 
   async function selectLessonStep(stepId, { persist = false, keepMode = false } = {}) {
@@ -797,6 +1084,9 @@
 
     if (!keepMode) {
       setMode(step.recommended_mode || "wait_for_note");
+    } else {
+      updateTeacherPrompt();
+      updateProgressMetric();
     }
 
     renderLessonStepsBar();
@@ -858,6 +1148,8 @@
   }
 
   function openDiagnosisDialog() {
+    closePopover(els.moreModesPopover);
+    if (els.profileDrawer?.open) els.profileDrawer.close();
     stopDemo();
     resetPracticeState({ clearFeedback: false });
     state.diagOpen = true;
@@ -933,18 +1225,21 @@
       setFeedback({
         tone: data.diagnosis.extended_range ? "success" : "neutral",
         headline: data.diagnosis.summary_he,
-        action: "אפשר להתחיל מיד או לעבור לכל שלב אחר במסלול.",
+        action: "אפשר להתחיל מיד או לעבור לכל שלב אחר.",
       });
       announce(data.diagnosis.summary_he);
     }
   }
 
   // ---------------------------------------------------------------------------
-  // Demo Playback Orchestration
+  // Demo Playback Orchestration (with live progress bar)
   // ---------------------------------------------------------------------------
   async function startDemo(speedOverride = null, { isHint = false } = {}) {
     if (!state.piece) return;
 
+    if (state.mode === "summary") {
+      setMode("demo");
+    }
     if (state.mode === "retention_check") {
       state.priorDemoUsedForRetention = true;
     }
@@ -973,6 +1268,7 @@
     const cmdToScheduleMs = performance.now() - cmdPerfStart;
 
     const totalScopeBeats = scope.end_beat - scope.start_beat;
+    playbackStartCtxTime = baseCtxTime;
     playbackEndCtxTime = baseCtxTime + totalScopeBeats * secondsPerBeat;
     playbackSchedule = [];
     syncDriftsMs = [];
@@ -1000,15 +1296,22 @@
     const playIcon = els.btnPlayToggle.querySelector(".btn-icon");
     if (playIcon) playIcon.textContent = "■";
     els.btnStop.disabled = false;
+    els.demoProgressWrap.hidden = false;
+    els.demoProgressFill.style.width = "0%";
     els.playbackStateText.textContent = `מנגן הדגמה (${Math.round(state.speed * 100)}%)`;
+    updateTeacherPrompt();
     announce(`מתחילה הדגמה: ${scope.title_he}`);
 
     els.syncTelemetry.textContent =
-      `זמן תזמון פקודה→AudioContext: ${cmdToScheduleMs.toFixed(1)}ms (טלמטריית דפדפן בלבד; אינו מחליף מדידת רמקול/חומרה בשער 0B).`;
+      `זמן תזמון פקודה→AudioContext: ${cmdToScheduleMs.toFixed(1)}ms (טלמטריית דפדפן בלבד; אינו מחליף בדיקת חומרה בשער 0B).`;
 
     function tick() {
       if (!state.isPlaying || !audioCtx) return;
       const now = audioCtx.currentTime;
+      const totalDur = Math.max(0.05, playbackEndCtxTime - playbackStartCtxTime);
+      const pct = Math.max(0, Math.min(100, ((now - playbackStartCtxTime) / totalDur) * 100));
+      els.demoProgressFill.style.width = `${pct.toFixed(1)}%`;
+
       if (now >= playbackEndCtxTime + 0.04) {
         stopDemo(true);
         return;
@@ -1055,6 +1358,8 @@
     const playIcon = els.btnPlayToggle.querySelector(".btn-icon");
     if (playIcon) playIcon.textContent = "▶";
     els.btnStop.disabled = true;
+    els.demoProgressWrap.hidden = true;
+    els.demoProgressFill.style.width = "0%";
     clearActiveVisual();
 
     if (wasPlaying) {
@@ -1064,7 +1369,14 @@
         const median = sorted[Math.floor(sorted.length / 2)];
         const max = sorted[sorted.length - 1];
         els.syncTelemetry.textContent =
-          `דגימות סנכרון חזותי (${sorted.length} אירועים, שעון דפדפן בלבד — לא בדיקת חומרה): חציון ${median.toFixed(1)}ms, מקסימום ${max.toFixed(1)}ms.`;
+          `דגימות סנכרון חזותי (${sorted.length} אירועים, שעון דפדפן בלבד): חציון ${median.toFixed(1)}ms, מקסימום ${max.toFixed(1)}ms.`;
+      }
+      updateTeacherPrompt();
+      // Restore wait-for-note marker cleanly if demo was triggered as a hint
+      if (state.mode === "wait_for_note" && state.practiceActive) {
+        const scopeNotes = getScopeNotes();
+        const target = scopeNotes[state.waitCursor];
+        if (target) updateStaffMarker(target.event_index);
       }
       announce(finishedNaturally ? "ההדגמה הסתיימה" : "ההדגמה נעצרה");
     }
@@ -1079,6 +1391,7 @@
     state.countInActive = false;
     state.waitCursor = 0;
     state.waitWrongCount = 0;
+    state.waitStreak = 0;
     state.recordedNotes = [];
     state.activeHeldPitches.clear();
     state.hintsUsed = 0;
@@ -1088,15 +1401,21 @@
     els.btnPracticeFinish.disabled = true;
     els.enjoymentRow.hidden = true;
     updateHintCounterUI();
+    updateStreakUI();
     clearActiveVisual();
+    updateProgressMetric();
     if (clearFeedback) {
       els.metricAccuracy.textContent = "—";
-      els.metricRhythm.textContent = state.mode === "rhythm_practice" ? "ממתין לביצוע" : "— (ללא ציון קצב)";
+      els.metricRhythm.textContent = state.mode === "rhythm_practice" ? "ממתין" : "—";
     }
   }
 
   async function startPracticeAttempt() {
     if (!state.piece) return;
+    if (state.mode === "summary") {
+      setMode(state.lastPlayMode || "wait_for_note");
+      return;
+    }
     stopDemo();
     resetPracticeState({ clearFeedback: true });
 
@@ -1106,25 +1425,28 @@
     state.practiceActive = true;
     state.attemptStartPerfS = performance.now() / 1000.0;
     els.btnPracticeFinish.disabled = state.mode === "free_practice";
+    updateProgressMetric();
 
     if (state.mode === "free_practice") {
       els.playbackStateText.textContent = "תרגול חופשי פעיל";
+      updateTeacherPrompt();
       setFeedback({
         tone: "neutral",
         headline: "תרגול חופשי פעיל — ללא ציונים וללא משוב כפוי.",
-        action: "נגן בחופשיות באורגן או במקלדת הווירטואלית, או הפעל הדגמה בכל רגע.",
+        action: "נגן בחופשיות באורגן או במקלדת הווירטואלית.",
       });
       return;
     }
 
     if (state.mode === "wait_for_note") {
       const first = scopeNotes[0];
-      els.playbackStateText.textContent = `המתנה לתו 1 מתוך ${scopeNotes.length} (ללא לחץ זמן)`;
+      els.playbackStateText.textContent = `המתנה לתו 1 מתוך ${scopeNotes.length}`;
       updateStaffMarker(first.event_index);
+      updateTeacherPrompt();
       setFeedback({
         tone: "neutral",
-        headline: `מצב המתנה לתו נכון — נגן את התו המסומן בחמשה (תו 1 מתוך ${scopeNotes.length}).`,
-        action: "אין לחץ זמן ואין ציון קצב. אם תרצה עזרה, השתמש בכפתורי הרמז.",
+        headline: `מוכן לנגינה — נגן את ${first.hebrew_name} (${first.spelling}) באורגן או במקלדת.`,
+        action: "ללא לחץ זמן.",
       });
       return;
     }
@@ -1144,10 +1466,11 @@
       state.countInActive = true;
       state.countInEndPerfS = performance.now() / 1000.0 + 0.06 + countBeats * spb;
       els.playbackStateText.textContent = "ספירה מקדימה: 1…";
+      updateTeacherPrompt();
       setFeedback({
         tone: "warning",
         headline: "ספירה מקדימה (4 פעמות) — הקשב למטרונום והתחל לנגן לאחר 4!",
-        action: "בסיום המקטע לחץ על ״סיים ניסיון ובדוק״.",
+        action: "בסיום לחץ ״סיים ובדוק״.",
       });
 
       for (let b = 0; b < countBeats; b += 1) {
@@ -1155,6 +1478,7 @@
           window.setTimeout(() => {
             if (!state.practiceActive) return;
             els.playbackStateText.textContent = `ספירה מקדימה: ${b + 1} / ${countBeats}`;
+            els.teacherPromptMain.textContent = `ספירה מקדימה: ${b + 1} מתוך ${countBeats}`;
           }, Math.round((0.06 + b * spb) * 1000))
         );
       }
@@ -1163,10 +1487,11 @@
           if (!state.practiceActive) return;
           state.countInActive = false;
           els.playbackStateText.textContent = "תרגול קצב פעיל — נגן עכשיו!";
+          updateTeacherPrompt();
           setFeedback({
             tone: "neutral",
             headline: "נגן את המקטע בקצב המטרונום!",
-            action: "המשוב יוצג במרוכז בסיום המקטע כדי לא לקטוע את הנגינה.",
+            action: "המשוב יוצג בסיכום בסיום המקטע.",
           });
         }, Math.round((0.06 + countBeats * spb) * 1000))
       );
@@ -1174,33 +1499,36 @@
     }
 
     if (state.mode === "retention_check") {
-      els.playbackStateText.textContent = "מבחן שימור פעיל — ללא רמזים והדגמה";
+      els.playbackStateText.textContent = "מבחן שימור פעיל — ללא רמזים";
+      updateTeacherPrompt();
       setFeedback({
         tone: state.priorDemoUsedForRetention ? "warning" : "neutral",
         headline: state.priorDemoUsedForRetention
-          ? "מבחן שימור פעיל (שימו לב: הופעלה הדגמה מקדימה ולכן לא ייחשב שימור נקי)."
-          : "מבחן שימור (שיעור הבא) — נגן את המקטע ללא רמזים וללא הדגמה מקדימה ולחץ ״סיים ניסיון ובדוק״.",
-        action: "סף שימור: 80% ומעלה. זהו מדד עזר נפרד ואינו כישלון אישי.",
+          ? "מבחן שימור פעיל (הופעלה הדגמה מקדימה ולכן לא ייחשב שימור נקי)."
+          : "מבחן שימור פעיל — נגן את המקטע ולחץ ״סיים ובדוק״.",
+        action: "סף שימור: 80% ומעלה.",
       });
       return;
     }
 
     if (state.mode === "independent_test") {
       els.playbackStateText.textContent = "מבחן עצמאי פעיל — ללא רמזים";
+      updateTeacherPrompt();
       setFeedback({
         tone: "neutral",
-        headline: "מבחן עצמאי התחיל — נגן את כל המקטע ולחץ ״סיים ניסיון ובדוק״.",
-        action: "אין הדגשה מנחה או משוב ביניים. בקשת רמז תהפוך את הניסיון למודרך.",
+        headline: "מבחן עצמאי פעיל — נגן את המשפט כולו ולחץ ״סיים ובדוק״.",
+        action: "אין משוב ביניים במהלך הביצוע.",
       });
     }
   }
 
   async function requestHint(hintType) {
+    closePopover(els.hintsPopover);
     if (!state.piece || !state.practiceActive) {
       setFeedback({
         tone: "warning",
         headline: "התחל ניסיון תרגול לפני בקשת רמז.",
-        action: "לחץ על ״התחל ניסיון״.",
+        action: "לחץ ״התחל תרגול״.",
       });
       return;
     }
@@ -1216,9 +1544,9 @@
 
     const convertedNote =
       state.mode === "independent_test"
-        ? " (בקשת רמז הופכת ניסיון זה למודרך ואינה נספרת כהצלחה עצמאית.)"
+        ? " (הופך ניסיון זה למודרך)"
         : state.mode === "retention_check"
-          ? " (בקשת רמז מבטלת שימור נקי בניסיון זה.)"
+          ? " (מבטל שימור נקי)"
           : "";
 
     if (hintType === "show_note_name" && targetNote) {
@@ -1226,7 +1554,7 @@
         tone: "warning",
         headline: `רמז (+1): התו המבוקש הוא ${targetNote.hebrew_name_with_octave} (${targetNote.spelling}).${convertedNote}`,
         expected: targetNote.hebrew_name_with_octave,
-        action: "נסה למצוא את הקליד ולנגן אותו.",
+        action: "נגן את התו המבוקש.",
       });
     } else if (hintType === "highlight_key_or_note" && targetNote) {
       state.hintKeyPitch = targetNote.pitch;
@@ -1234,8 +1562,8 @@
       highlightKeyboardPitch(state.activePitch, targetNote.pitch);
       setFeedback({
         tone: "warning",
-        headline: `רמז (+1): הקליד והתו המבוקשים מסומנים כעת ב־★.${convertedNote}`,
-        action: "לחץ על הקליד המסומן במקלדת.",
+        headline: `רמז (+1): הקליד המבוקש מסומן ב־★.${convertedNote}`,
+        action: "לחץ על הקליד המסומן.",
       });
     } else if (hintType === "replay_note_or_phrase" && targetNote) {
       await ensureAudioContext();
@@ -1243,13 +1571,13 @@
       setFeedback({
         tone: "warning",
         headline: `רמז (+1): הושמע התו המבוקש.${convertedNote}`,
-        action: "הקשב לגובה הצליל ונסה לנגן אותו.",
+        action: "הקשב לגובה הצליל ונגן אותו.",
       });
     } else if (hintType === "extra_full_demo") {
       setFeedback({
         tone: "warning",
         headline: `רמז (+1): מושמעת הדגמה מלאה של המקטע.${convertedNote}`,
-        action: "הקשב להדגמה והמשך לנגן מיד בסיומה.",
+        action: "הקשב והמשך לנגן מיד בסיומה.",
       });
       await startDemo(null, { isHint: true });
     }
@@ -1261,6 +1589,11 @@
       return;
     }
     if (state.isPlaying) return;
+
+    // If user starts playing the real organ while viewing Summary, return immediately to play view!
+    if (state.mode === "summary" && !ev.simulated) {
+      setMode(state.lastPlayMode || "wait_for_note");
+    }
 
     if (ev.simulated) {
       ensureAudioContext().then(() => {
@@ -1281,7 +1614,10 @@
       const chDisplay = typeof ev.channel === "number" ? ev.channel + 1 : 1;
       els.midiStatusPill.dataset.connected = "true";
       els.midiStatusPill.dataset.error = "false";
-      els.midiStatusPill.textContent = `● אורגן מחובר: ${state.midiStatus.device_name} · נקלט: ${noteHe} (MIDI ${ev.pitch}, ערוץ ${chDisplay})`;
+      els.midiStatusPill.textContent = `● MIDI מחובר · ${noteHe}`;
+      if (els.settingsMidiStatus) {
+        els.settingsMidiStatus.textContent = `● אורגן מחובר: ${state.midiStatus.device_name} · נקלט ${noteHe} (MIDI ${ev.pitch}, ערוץ ${chDisplay})`;
+      }
       if (typeof ev.server_wall_ms === "number") {
         const srvWall = ev.server_wall_ms;
         window.requestAnimationFrame(() => {
@@ -1303,17 +1639,17 @@
     }
 
     if (!state.practiceActive) {
-      if (!ev.simulated && state.mode !== "demo" && state.mode !== "free_practice") {
+      if (!ev.simulated && state.mode !== "demo" && state.mode !== "free_practice" && state.mode !== "summary") {
         setFeedback({
           tone: "neutral",
-          headline: `קלט מהאורגן פעיל! נקלט ${noteHe} (MIDI ${ev.pitch}).`,
-          action: "לחץ על ״התחל ניסיון״ כדי להתחיל את הבדיקה במצב הנבחר.",
+          headline: `נקלט ${noteHe} מהאורגן.`,
+          action: "לחץ ״התחל תרגול״ כדי להתחיל את הבדיקה.",
         });
       }
       return;
     }
 
-    if (state.mode === "demo" || state.mode === "free_practice") return;
+    if (state.mode === "demo" || state.mode === "free_practice" || state.mode === "summary") return;
 
     const onsetS = typeof ev.host_monotonic_s === "number" ? ev.host_monotonic_s : performance.now() / 1000.0;
     const overlapped = Boolean(ev.overlapped) || state.activeHeldPitches.size > 0;
@@ -1330,6 +1666,7 @@
     state.recordedNotes.push(noteRecord);
     state.activeHeldPitches.set(ev.pitch, { index: idx, onsetS });
     updateHintCounterUI();
+    updateProgressMetric();
 
     if (state.mode === "wait_for_note") {
       const scopeNotes = getScopeNotes();
@@ -1338,6 +1675,7 @@
 
       if (ev.pitch !== expected.pitch) {
         state.waitWrongCount += 1;
+        state.waitStreak = 0;
         const playedHe = hebrewNameForMidi(ev.pitch);
         const diff = ev.pitch - expected.pitch;
         const dirHe = diff > 0 ? "שמאלה (נמוך יותר)" : "ימינה (גבוה יותר)";
@@ -1346,25 +1684,27 @@
           headline: `ניגנת ${playedHe} במקום ${expected.hebrew_name_with_octave}.`,
           expected: expected.hebrew_name_with_octave,
           played: playedHe,
-          action: `נסה לזוז ${dirHe} אל ${expected.hebrew_name_with_octave}.`,
+          action: `זוז ${dirHe} אל ${expected.hebrew_name_with_octave}.`,
         });
         return;
       }
 
       state.hintKeyPitch = null;
       state.waitCursor += 1;
+      state.waitStreak += 1;
+      updateProgressMetric();
+
       if (state.waitCursor >= scopeNotes.length) {
         finishPracticeAttempt();
       } else {
         const nextNote = scopeNotes[state.waitCursor];
         updateStaffMarker(nextNote.event_index);
         els.playbackStateText.textContent = `המתנה לתו ${state.waitCursor + 1} מתוך ${scopeNotes.length}`;
+        updateTeacherPrompt();
         setFeedback({
           tone: "success",
-          headline: `מצוין! ניגנת ${expected.hebrew_name_with_octave}.`,
-          expected: expected.hebrew_name_with_octave,
-          played: expected.hebrew_name_with_octave,
-          action: `המשך לתו ${state.waitCursor + 1} מתוך ${scopeNotes.length}.`,
+          headline: `✓ נכון! ניגנת ${expected.hebrew_name_with_octave}.`,
+          action: `הבא: ${nextNote.hebrew_name} (${nextNote.spelling})`,
         });
       }
       return;
@@ -1375,7 +1715,7 @@
         ? `תרגול קצב — נקלטו ${state.recordedNotes.length} תווים`
         : state.mode === "retention_check"
           ? `מבחן שימור — נקלטו ${state.recordedNotes.length} תווים`
-          : `מבחן עצמאי — נקלטו ${state.recordedNotes.length} תווים (ללא רמזים)`;
+          : `מבחן עצמאי — נקלטו ${state.recordedNotes.length} תווים`;
   }
 
   function handleIncomingNoteOff(ev) {
@@ -1407,7 +1747,7 @@
     els.playbackStateText.textContent = "הושהה עקב ניתוק התקן";
     setFeedback({
       tone: "warning",
-      headline: "חיבור התקן ה־MIDI נותק באמצע הניסיון.",
+      headline: "חיבור האורגן נותק באמצע הניסיון.",
       action: `הניסיון הושהה ואינו נספר כציון (${reason}). חבר מחדש והתחל שוב.`,
     });
     announce("חיבור ההתקן נותק באמצע הניסיון; הניסיון לא נספר.");
@@ -1440,26 +1780,29 @@
       return;
     }
     const labels = {
-      IN_PROGRESS: `בתהליך (${block.independent_passes}/2 הצלחות עצמאיות, ניסיון ${block.valid_tries})`,
-      ALLOW_THIRD_TRY: `מותר ניסיון שלישי (${block.independent_passes}/2 הצלחות עצמאיות)`,
-      INDEPENDENT_PASSED: "הצלחה עצמאית מלאה! (2 ביצועים של 90% ומעלה ללא רמזים)",
-      RETURN_TO_PRACTICE: "חזור לתרגול מודרך ונסה שוב בלוק חדש",
-      RESET_BY_INTERVENTION: "הבלוק אופס עקב הדגמה/תיקון בין ניסיונות",
+      IN_PROGRESS: `${block.independent_passes}/2 הצלחות עצמאיות`,
+      ALLOW_THIRD_TRY: `מותר ניסיון 3 (${block.independent_passes}/2)`,
+      INDEPENDENT_PASSED: "עבר מבחן עצמאי! (2/2)",
+      RETURN_TO_PRACTICE: "חזור לתרגול מודרך",
+      RESET_BY_INTERVENTION: "בלוק אופס עקב התערבות",
     };
     els.metricBlockStatus.textContent = labels[block.block_status] || block.block_status;
   }
 
   async function finishPracticeAttempt() {
     if (!state.piece) return;
+    const attemptMode = state.mode;
+    state.lastPlayMode = attemptMode;
     releaseAllAudioNodes();
     state.practiceActive = false;
     els.btnPracticeFinish.disabled = true;
 
     const scope = getCurrentScope();
+    const stepObj = state.lessonBundle?.steps?.find((s) => s.step_id === state.currentStepId);
     const activeDurS = Math.max(0, performance.now() / 1000.0 - state.attemptStartPerfS);
 
     // Retention check uses dedicated /api/lesson/retention endpoint
-    if (state.mode === "retention_check") {
+    if (attemptMode === "retention_check") {
       try {
         const resp = await fetch("/api/lesson/retention", {
           method: "POST",
@@ -1482,17 +1825,32 @@
           renderProfilesUI();
         }
         if (ret) {
-          els.metricAccuracy.textContent = ret.accuracy_ratio ? `${ret.accuracy_percent}% (${ret.accuracy_ratio})` : "—";
-          els.metricRhythm.textContent = "— (ללא ציון קצב)";
-          els.metricBlockStatus.textContent = ret.clean_retention
-            ? "שימור עבר! (80% ומעלה, ללא רמזים והדגמה)"
-            : "מדד שימור נפרד (אינו כישלון אישי)";
+          const accText = ret.accuracy_ratio ? `${ret.accuracy_percent}% (${ret.accuracy_ratio})` : "—";
+          els.metricAccuracy.textContent = accText;
+          els.metricRhythm.textContent = "—";
+          els.metricBlockStatus.textContent = ret.clean_retention ? "שימור עבר!" : "מדד עזר נפרד";
+
+          state.lastSummary = {
+            mode: attemptMode,
+            stepTitle: stepObj?.title_he || "",
+            scopeTitle: scope?.title_he || "",
+            tone: ret.clean_retention ? "success" : "warning",
+            statusLabel: ret.clean_retention ? "שימור הושג (80%+)" : "מומלץ חזרה קצרה",
+            headline: ret.headline_he,
+            accuracyText: accText,
+            rhythmRelevant: false,
+            rhythmText: "—",
+            hintsOverlapText: `${state.hintsUsed} רמזים`,
+            recommendation: ret.action_he || "חזור על המקטע בקצב רגוע.",
+            showEnjoyment: false,
+          };
+
           setFeedback({
             tone: ret.clean_retention ? "success" : "warning",
             headline: ret.headline_he,
             action: ret.action_he,
           });
-          els.playbackStateText.textContent = "בדיקת השימור הושלמה";
+          setMode("summary", { preserveSummary: true });
           announce(ret.headline_he);
         }
       } catch (err) {
@@ -1507,7 +1865,7 @@
       active_duration_s: activeDurS,
       piece_id: state.piece.id,
       phrase_id: scope?.phrase_id ?? null,
-      mode: state.mode,
+      mode: attemptMode,
       performed_notes: state.recordedNotes,
       hints_used: state.hintsUsed,
       speed_scale: state.speed,
@@ -1518,10 +1876,10 @@
     };
 
     const endpoint =
-      state.mode === "independent_test"
+      attemptMode === "independent_test"
         ? "/api/practice/independent-block"
         : "/api/practice/evaluate";
-    if (state.mode === "independent_test") payload.action = "record";
+    if (attemptMode === "independent_test") payload.action = "record";
 
     try {
       const resp = await fetch(endpoint, {
@@ -1543,22 +1901,26 @@
         return;
       }
 
-      els.metricAccuracy.textContent = ev.alignment
+      const accText = ev.alignment
         ? `${ev.alignment.accuracy_percent}% (${ev.alignment.accuracy_ratio})`
         : "—";
-      els.metricRhythm.textContent = ev.rhythm
-        ? `${ev.rhythm.rhythm_accuracy_percent}% (סטייה ממוצעת ${ev.rhythm.mean_abs_deviation_beats} פעמות)`
+      const rhythmText = ev.rhythm
+        ? `${ev.rhythm.rhythm_accuracy_percent}% (סטייה ${ev.rhythm.mean_abs_deviation_beats} פעמות)`
         : "— (ללא ציון קצב)";
-
       const ovCount = ev.overlap_and_duration?.overlap_count ?? 0;
-      els.metricHintsOverlap.textContent = `${ev.hints_used ?? 0} רמזים · ${ovCount} חפיפות`;
+      const hintsOvText = `${ev.hints_used ?? 0} רמזים · ${ovCount} חפיפות`;
 
+      els.metricAccuracy.textContent = accText;
+      els.metricRhythm.textContent = ev.rhythm ? `${ev.rhythm.rhythm_accuracy_percent}%` : "—";
+      els.metricHintsOverlap.textContent = hintsOvText;
+
+      let statusLabel = "הניסיון הושלם";
       if (block) {
         renderBlockStatus(block);
-      } else if (state.mode === "wait_for_note" || state.mode === "rhythm_practice") {
-        els.metricBlockStatus.textContent = ev.guided_passed
-          ? "עבר מודרך (90% ומעלה ועד 3 רמזים)"
-          : "המשך לתרגל את המקטע";
+        statusLabel = els.metricBlockStatus.textContent;
+      } else if (attemptMode === "wait_for_note" || attemptMode === "rhythm_practice") {
+        statusLabel = ev.guided_passed ? "✓ עבר תרגול מודרך" : "מומלץ חזרה נוספת";
+        els.metricBlockStatus.textContent = statusLabel;
       } else {
         els.metricBlockStatus.textContent = "—";
       }
@@ -1572,6 +1934,26 @@
       let headline = fb.headline || "הניסיון הושלם.";
       if (ev.converted_to_guided) headline += " (הומר למודרך עקב שימוש ברמז)";
 
+      let recommendation = fb.action || "אפשר לחזור על המקטע או להתקדם לשלב הבא.";
+      if (fb.focus_type === "wrong_note" && fb.expected && fb.played) {
+        recommendation = `התמקד במעבר אל ${fb.expected} (נוגן ${fb.played}). ${recommendation}`;
+      }
+
+      state.lastSummary = {
+        mode: attemptMode,
+        stepTitle: stepObj?.title_he || "",
+        scopeTitle: scope?.title_he || "",
+        tone,
+        statusLabel,
+        headline,
+        accuracyText: accText,
+        rhythmRelevant: Boolean(ev.rhythm),
+        rhythmText,
+        hintsOverlapText: hintsOvText,
+        recommendation,
+        showEnjoyment: Boolean(ev.scored && state.lastAttemptId),
+      };
+
       setFeedback({
         tone,
         headline,
@@ -1581,6 +1963,7 @@
         showEnjoyment: Boolean(ev.scored && state.lastAttemptId),
       });
       els.playbackStateText.textContent = "בדיקת הניסיון הושלמה";
+      setMode("summary", { preserveSummary: true });
       announce(headline);
     } catch (err) {
       setFeedback({ tone: "error", headline: `שגיאה בתקשורת לשרת המקומי: ${String(err)}` });
@@ -1599,29 +1982,35 @@
     els.btnMidiDisconnect.disabled = !isReal;
 
     const simDrawer = document.querySelector(".sim-details");
-    if (simDrawer) {
-      simDrawer.hidden = isReal;
-    }
+    if (simDrawer) simDrawer.hidden = isReal;
 
     if (els.diagMidiStatus) {
       els.diagMidiStatus.textContent = isReal
         ? `● אורגן מחובר: ${state.midiStatus.device_name} — אפשר לנגן ישירות באורגן`
-        : "אין אורגן מחובר כרגע — ניתן ללחוץ על כפתורי התווים למטה או לחבר אורגן קודם";
+        : "אין אורגן מחובר כרגע — ניתן ללחוץ על כפתורי התווים למטה או לחבר אורגן בהגדרות";
     }
 
     if (errorMessage) {
-      els.midiStatusPill.textContent = `שגיאת חיבור MIDI: ${errorMessage}`;
+      els.midiStatusPill.textContent = "✕ שגיאת MIDI";
+      if (els.settingsMidiStatus) els.settingsMidiStatus.textContent = `שגיאת חיבור MIDI: ${errorMessage}`;
       return;
     }
+
     if (isReal) {
-      els.midiStatusPill.textContent = `● אורגן מחובר: ${state.midiStatus.device_name} — נגן קליד לבדיקה`;
+      els.midiStatusPill.textContent = `● MIDI מחובר (${state.midiStatus.device_name})`;
+      if (els.settingsMidiStatus) {
+        els.settingsMidiStatus.textContent = `● אורגן מחובר: ${state.midiStatus.device_name} (${state.midiStatus.backend || "winmm"}) — נגן קליד לבדיקה`;
+      }
     } else if (isSim) {
-      els.midiStatusPill.textContent = "קלט מדומה (סימולציית MIDI — אינו אימות חומרה)";
+      els.midiStatusPill.textContent = "◐ סימולציית MIDI";
+      if (els.settingsMidiStatus) els.settingsMidiStatus.textContent = "קלט מדומה (סימולציית MIDI — אינו אימות חומרה)";
     } else if (detectedDevicesCount && detectedDevicesCount > 0) {
       const firstOpt = els.midiDeviceSelect.value || "התקן MIDI";
-      els.midiStatusPill.textContent = `זוהה אורגן (${firstOpt}) — לחץ ״חבר התקן״ כדי להתחבר`;
+      els.midiStatusPill.textContent = `○ זוהה ${firstOpt} (לחץ לחיבור)`;
+      if (els.settingsMidiStatus) els.settingsMidiStatus.textContent = `זוהה אורגן (${firstOpt}) — לחץ ״חבר התקן״ כדי להתחבר`;
     } else {
-      els.midiStatusPill.textContent = "אין אורגן מחובר (ניתן להשתמש במקלדת הווירטואלית)";
+      els.midiStatusPill.textContent = "○ אין אורגן מחובר";
+      if (els.settingsMidiStatus) els.settingsMidiStatus.textContent = "אין אורגן מחובר כרגע (ניתן להשתמש במקלדת הווירטואלית)";
     }
   }
 
@@ -1680,7 +2069,6 @@
       }
       updateMidiStatusUI(data.status, { detectedDevicesCount: devices.length });
 
-      // Auto-connect first detected physical MIDI organ on startup so learner can play immediately!
       if (autoConnect && devices.length > 0 && (!data.status || data.status.mode !== "real_hardware")) {
         await connectMidiDevice(devices[0].name, els.midiChannelSelect.value);
       }
@@ -1710,11 +2098,12 @@
   }
 
   async function runSimulationScenario(scenario) {
+    if (els.settingsDrawer?.open) els.settingsDrawer.close();
     if (!state.piece) return;
     const scopeNotes = getScopeNotes();
     if (!scopeNotes.length) return;
 
-    if (state.mode === "demo" || state.mode === "free_practice") {
+    if (state.mode === "demo" || state.mode === "free_practice" || state.mode === "summary") {
       setMode(scenario === "late_rhythm" ? "rhythm_practice" : "independent_test");
     }
     if (!state.practiceActive) await startPracticeAttempt();
@@ -1768,85 +2157,139 @@
   // ---------------------------------------------------------------------------
   // Mode & Phrase Selection
   // ---------------------------------------------------------------------------
-  function setMode(nextMode) {
+  function setMode(nextMode, { preserveSummary = false } = {}) {
     if (!MODE_LABELS[nextMode]) return;
+    closePopover(els.moreModesPopover);
     stopDemo();
     state.mode = nextMode;
+    if (nextMode !== "summary") {
+      state.lastPlayMode = nextMode;
+    }
     if (nextMode === "retention_check") {
       state.priorDemoUsedForRetention = false;
     }
-    resetPracticeState({ clearFeedback: true });
+    if (!preserveSummary) {
+      resetPracticeState({ clearFeedback: nextMode !== "summary" });
+    }
 
     document.querySelectorAll(".mode-btn").forEach((btn) => {
       btn.setAttribute("aria-current", btn.dataset.mode === nextMode ? "true" : "false");
     });
+    if (els.btnMoreModes) {
+      const isExtra = EXTRA_MODES.has(nextMode);
+      els.btnMoreModes.dataset.activeExtra = String(isExtra);
+      els.btnMoreModes.textContent = isExtra ? `${MODE_LABELS[nextMode]} ▾` : "עוד מצבים ▾";
+    }
 
     els.modeIndicatorChip.textContent = `מצב: ${MODE_LABELS[nextMode]}`;
-    els.practiceActionRow.hidden = nextMode === "demo";
-    els.hintGroup.hidden = nextMode === "free_practice" || nextMode === "demo" || nextMode === "retention_check";
-    els.metricBlockStatus.textContent = "—";
+
+    const isSummary = nextMode === "summary";
+    els.stagePlayView.hidden = isSummary;
+    els.stageSummaryView.hidden = !isSummary;
+
+    const showDemoControls = nextMode === "demo" || nextMode === "wait_for_note" || nextMode === "free_practice" || nextMode === "rhythm_practice";
+    els.btnPlayToggle.hidden = !showDemoControls;
+    els.btnPlaySlow.hidden = !showDemoControls;
+    els.btnStop.hidden = !showDemoControls;
+    els.practiceActionRow.hidden = nextMode === "demo" || isSummary;
+    els.hintGroup.hidden = nextMode === "free_practice" || nextMode === "demo" || nextMode === "retention_check" || isSummary;
+
+    els.metricRhythmWrap.hidden = nextMode !== "rhythm_practice";
+    els.metricBlockWrap.hidden = !(nextMode === "independent_test" || nextMode === "retention_check");
+
+    if (isSummary) {
+      renderSummaryView();
+      announce("תצוגת סיכום ביצוע");
+      return;
+    }
 
     if (nextMode === "demo") {
       els.playbackStateText.textContent = "מוכן להדגמה";
+      updateTeacherPrompt();
       setFeedback({
         tone: "neutral",
-        headline: "מצב הדגמה — האזן למנגינה המלאה או למקטע, בקצב רגיל או איטי.",
-        action: "לחץ על ״נגן הדגמה״ או על תו בחמשה.",
+        headline: "מצב הדגמה — האזן למנגינה או לחץ על תו בחמשה.",
+        action: "לחץ ״נגן הדגמה״ או ״איטי (60%)״.",
       });
     } else if (nextMode === "free_practice") {
       els.playbackStateText.textContent = "מוכן לתרגול חופשי";
+      updateTeacherPrompt();
       setFeedback({
         tone: "neutral",
-        headline: "תרגול חופשי — ללא ציון וללא משוב כפוי.",
-        action: "לחץ ״התחל ניסיון״ או נגן חופשי במקלדת/אורגן.",
+        headline: "תרגול חופשי — נגן באורגן או במקלדת הווירטואלית ללא ציון.",
       });
     } else if (nextMode === "wait_for_note") {
       renderStaff();
       renderVirtualKeyboard();
-      // Auto-listen immediately in wait_for_note (no timer/count-in — learner can play right away!)
       startPracticeAttempt();
       announce(`עברת למצב: ${MODE_LABELS[nextMode]}`);
       return;
     } else if (nextMode === "rhythm_practice") {
       els.playbackStateText.textContent = "מוכן לתרגול קצב";
+      updateTeacherPrompt();
       setFeedback({
         tone: "neutral",
-        headline: "תרגול קצב — 4 פעמות ספירה מקדימה במטרונום וסף 0.25 פעמה.",
-        action: "לחץ ״התחל ניסיון״ ונגן לאחר הספירה המקדימה.",
+        headline: "תרגול קצב — לחץ ״התחל תרגול״ ונגן לאחר 4 פעמות ספירה מקדימה.",
       });
     } else if (nextMode === "independent_test") {
       els.playbackStateText.textContent = "מוכן למבחן עצמאי";
+      updateTeacherPrompt();
       setFeedback({
         tone: "neutral",
-        headline: "מבחן עצמאי — 2 ביצועים מלאים של 90% ומעלה ללא רמזים באותו בלוק.",
-        action: "שמות תווים ואצבוע מוסתרים אוטומטית. לחץ ״התחל ניסיון״.",
+        headline: "מבחן עצמאי — 2 ביצועים מלאים של 90% ומעלה ללא רמזים.",
+        action: "לחץ ״התחל תרגול״ כדי להתחיל.",
       });
     } else if (nextMode === "retention_check") {
       els.playbackStateText.textContent = "מוכן למבחן שימור";
+      updateTeacherPrompt();
       setFeedback({
         tone: "neutral",
-        headline: "מבחן שימור (שיעור הבא) — 80% ומעלה ללא רמזים וללא הדגמה מקדימה.",
-        action: "לחץ ״התחל ניסיון״ ונגן מהזיכרון והחמשה (מדד נפרד ואינו כישלון אישי).",
+        headline: "מבחן שימור (שיעור הבא) — 80% ומעלה ללא רמזים והדגמה מקדימה.",
+        action: "לחץ ״התחל תרגול״ ונגן מהזיכרון והחמשה.",
       });
     }
 
     renderStaff();
     renderVirtualKeyboard();
+    updateProgressMetric();
     announce(`עברת למצב: ${MODE_LABELS[nextMode]}`);
   }
 
   function renderPhraseButtons() {
     const options = getScopeOptions();
+    const current = getCurrentScope();
+    if (els.activePhraseChip && current) {
+      els.activePhraseChip.textContent = current.title_he;
+    }
+
     els.phraseButtons.innerHTML = "";
     options.forEach((opt, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "btn phrase-btn";
+      btn.className = "btn-compact phrase-btn";
       btn.textContent = opt.title_he;
       btn.setAttribute("aria-current", idx === state.selectedPhraseIndex ? "true" : "false");
-      btn.addEventListener("click", () => selectPhraseIndex(idx));
+      btn.addEventListener("click", () => {
+        closePopover(els.moreOptionsPopover);
+        selectPhraseIndex(idx);
+      });
       els.phraseButtons.appendChild(btn);
     });
+
+    // Quick phrase pills directly in staff bar when piece has multiple phrases
+    els.staffPhrasePills.innerHTML = "";
+    if (options.length > 2) {
+      options.forEach((opt, idx) => {
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "staff-phrase-pill";
+        pill.textContent = idx === 0 ? "הכול" : `משפט ${idx}`;
+        pill.title = opt.title_he;
+        pill.setAttribute("aria-current", idx === state.selectedPhraseIndex ? "true" : "false");
+        pill.addEventListener("click", () => selectPhraseIndex(idx));
+        els.staffPhrasePills.appendChild(pill);
+      });
+    }
   }
 
   function selectPhraseIndex(nextIndex) {
@@ -1860,24 +2303,51 @@
     state.selectedPhraseIndex = clamped;
     renderPhraseButtons();
     renderStaff();
+    updateProgressMetric();
     if (state.mode === "wait_for_note") {
       startPracticeAttempt();
+    } else {
+      updateTeacherPrompt();
     }
     announce(`נבחר מקטע: ${options[clamped].title_he}`);
   }
 
+  // ---------------------------------------------------------------------------
+  // Event Binding
+  // ---------------------------------------------------------------------------
   function bindEvents() {
-    // Session timer (soft 10-20 min tracker)
+    // Drawers & Dialogs (Modern Web Guidance light-dismiss + focus management)
+    wireDialogLightDismiss(els.profileDrawer, els.btnOpenProfile);
+    wireDialogLightDismiss(els.settingsDrawer, els.btnOpenSettings);
+    wireDialogLightDismiss(els.diagnosisDialog, null, () => {
+      if (state.diagOpen) closeDiagnosisDialog({ resumeWait: true });
+    });
+    wireDialogLightDismiss(els.resetDialog);
+
+    wirePopoverFallback(els.btnMoreModes, els.moreModesPopover);
+    wirePopoverFallback(els.btnMoreOptions, els.moreOptionsPopover);
+    wirePopoverFallback(els.btnHintPopover, els.hintsPopover);
+
+    els.btnOpenProfile.addEventListener("click", () => openSideDrawer(els.profileDrawer, els.btnOpenProfile));
+    els.btnCloseProfile.addEventListener("click", () => els.profileDrawer.close());
+    els.btnOpenSettings.addEventListener("click", () => openSideDrawer(els.settingsDrawer, els.btnOpenSettings));
+    els.btnCloseSettings.addEventListener("click", () => els.settingsDrawer.close());
+    els.midiStatusPill.addEventListener("click", () => openSideDrawer(els.settingsDrawer, els.btnOpenSettings));
+
+    // Session timer (soft 10-20 min tracker, click to pause/resume)
     window.setInterval(() => {
       if (!state.sessionTimerPaused) {
         state.sessionSeconds += 1;
-        els.sessionTimerText.textContent = `זמן אימון היום: ${formatMmSs(state.sessionSeconds)} (מומלץ 10–20 דקות)`;
+        els.sessionTimerText.textContent = formatMmSs(state.sessionSeconds);
       }
     }, 1000);
 
     els.btnTimerToggle.addEventListener("click", () => {
       state.sessionTimerPaused = !state.sessionTimerPaused;
-      els.btnTimerToggle.textContent = state.sessionTimerPaused ? "המשך שעון" : "השהה שעון";
+      els.btnTimerToggle.title = state.sessionTimerPaused
+        ? "שעון מושהה — לחץ להמשך"
+        : "לחץ להשהייה או המשך (מומלץ 10–20 דקות)";
+      announce(state.sessionTimerPaused ? "שעון האימון הושהה" : "שעון האימון ממשיך");
     });
 
     // Profile actions
@@ -1900,6 +2370,7 @@
     });
 
     els.btnProfileReset.addEventListener("click", () => {
+      if (els.profileDrawer?.open) els.profileDrawer.close();
       const name = state.activeProfile?.display_name || state.activeProfileId;
       els.resetDialogText.textContent = `האם לאפס את כל ההתקדמות של ״${name}״ בלבד? הפרופיל השני לא יושפע.`;
       els.resetDialog.showModal();
@@ -1919,24 +2390,45 @@
       }
     });
 
-    els.btnStartRetentionBanner.addEventListener("click", () => {
+    const startRetentionHandler = () => {
+      if (els.profileDrawer?.open) els.profileDrawer.close();
       setMode("retention_check");
       startPracticeAttempt();
-    });
+    };
+    els.retentionDueBanner.addEventListener("click", startRetentionHandler);
+    els.btnStartRetentionBanner.addEventListener("click", startRetentionHandler);
 
     // Lesson stepper + Diagnosis
     els.btnOpenDiagnosis.addEventListener("click", () => openDiagnosisDialog());
-    els.btnStepPrev.addEventListener("click", () => {
+    els.btnOpenDiagnosisProfile.addEventListener("click", () => openDiagnosisDialog());
+
+    const goPrevStep = () => {
       const steps = state.lessonBundle?.steps || [];
       const idx = steps.findIndex((s) => s.step_id === state.currentStepId);
       if (idx > 0) selectLessonStep(steps[idx - 1].step_id, { persist: true });
-    });
-    els.btnStepNext.addEventListener("click", () => {
+    };
+    const goNextStep = () => {
       const steps = state.lessonBundle?.steps || [];
       const idx = steps.findIndex((s) => s.step_id === state.currentStepId);
       if (idx >= 0 && idx + 1 < steps.length) selectLessonStep(steps[idx + 1].step_id, { persist: true });
-    });
+    };
 
+    els.btnStepPrev.addEventListener("click", goPrevStep);
+    els.btnStepNext.addEventListener("click", goNextStep);
+
+    // Summary view actions
+    els.btnSummaryRepeat.addEventListener("click", () => {
+      const targetMode = state.lastPlayMode === "summary" ? "wait_for_note" : state.lastPlayMode;
+      setMode(targetMode);
+      if (targetMode !== "wait_for_note" && targetMode !== "demo") startPracticeAttempt();
+    });
+    els.btnSummarySlow.addEventListener("click", () => {
+      setMode("demo");
+      startDemo(0.6);
+    });
+    els.btnSummaryNext.addEventListener("click", () => goNextStep());
+
+    // Diagnosis modal buttons
     document.querySelectorAll(".diag-key-btn").forEach((btn) => {
       btn.addEventListener("click", () => recordDiagnosisPitch(Number(btn.dataset.pitch)));
     });
@@ -1988,7 +2480,7 @@
 
     // Mode, MIDI & Practice wiring
     document.querySelectorAll(".mode-btn").forEach((btn) => {
-      btn.addEventListener("click", () => setMode(btn.dataset.mode));
+      btn.addEventListener("click", () => setMode(btn.dataset.mode, { preserveSummary: btn.dataset.mode === "summary" }));
     });
 
     els.btnMidiRefresh.addEventListener("click", () => refreshMidiDevices({ autoConnect: false }));
@@ -1999,8 +2491,8 @@
           tone: "success",
           headline: `האורגן ${state.midiStatus.device_name} מחובר ומוכן לנגינה!`,
           action: state.mode === "wait_for_note"
-            ? "מצב המתנה לתו נכון כבר פעיל — פשוט נגן את התו המסומן בחמשה."
-            : "לחץ על כל קליד באורגן כדי לראות קליטה חיה, או לחץ ״התחל ניסיון״.",
+            ? "נגן את התו המסומן בחמשה."
+            : "לחץ ״התחל תרגול״ כדי להתחיל.",
         });
       }
     });
@@ -2016,7 +2508,10 @@
 
     els.btnPracticeStart.addEventListener("click", () => startPracticeAttempt());
     els.btnPracticeFinish.addEventListener("click", () => finishPracticeAttempt());
-    els.btnPracticeReset.addEventListener("click", () => resetPracticeState({ clearFeedback: true }));
+    els.btnPracticeReset.addEventListener("click", () => {
+      if (state.mode === "wait_for_note") startPracticeAttempt();
+      else resetPracticeState({ clearFeedback: true });
+    });
     document.querySelectorAll(".hint-btn").forEach((btn) => {
       btn.addEventListener("click", () => requestHint(btn.dataset.hint));
     });
@@ -2031,6 +2526,7 @@
     els.speedSelect.addEventListener("change", () => {
       state.speed = Number(els.speedSelect.value) || 1.0;
       updateEffectiveBpmDisplay();
+      updateTeacherPrompt();
       if (state.isPlaying) startDemo();
     });
 
@@ -2064,12 +2560,26 @@
       updateToggleVisual(els.btnReducedMotion, state.reducedMotion);
     });
 
-    els.btnPrevPhrase.addEventListener("click", () => selectPhraseIndex(state.selectedPhraseIndex - 1));
-    els.btnNextPhrase.addEventListener("click", () => selectPhraseIndex(state.selectedPhraseIndex + 1));
+    els.btnPrevPhrase.addEventListener("click", () => {
+      closePopover(els.moreOptionsPopover);
+      selectPhraseIndex(state.selectedPhraseIndex - 1);
+    });
+    els.btnNextPhrase.addEventListener("click", () => {
+      closePopover(els.moreOptionsPopover);
+      selectPhraseIndex(state.selectedPhraseIndex + 1);
+    });
 
-    // Keyboard shortcuts per V1.3 (guarded inside inputs/dialogs/active blind evaluation)
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        if (state.piece && state.mode !== "summary") renderStaff();
+      }, 150);
+    });
+
+    // Keyboard shortcuts per V1.3 (guarded inside inputs/dialogs/drawers/active blind evaluation)
     document.addEventListener("keydown", (event) => {
-      if (state.diagOpen || els.resetDialog.open) return;
+      if (isAnyModalOpen()) return;
       const target = event.target;
       const tag = target && target.tagName ? target.tagName.toUpperCase() : "";
       const isEditable =
@@ -2131,7 +2641,7 @@
 
       await switchProfile(state.activeProfileId);
     } catch (err) {
-      els.subtitle.textContent = `שגיאה בטעינת השיעור הראשון: ${String(err)}`;
+      els.teacherPromptMain.textContent = `שגיאה בטעינת השיעור הראשון: ${String(err)}`;
     }
   }
 

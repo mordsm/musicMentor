@@ -3,368 +3,527 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Music Mentor — שיעור ראשון, פרופילים ותרגול</title>
+  <title>Music Mentor — מורה אינטראקטיבי לאורגן</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b57d0'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='white'%3E%E2%99%AA%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-  <a href="#main-content" class="skip-link visually-hidden">דלג לתוכן הראשי</a>
+  <a href="#main-content" class="skip-link visually-hidden">דלג לאזור הנגינה</a>
 
-  <header class="app-header">
-    <div class="header-inner">
-      <div class="brand-block">
-        <h1>Music Mentor — מורה אינטראקטיבי לאורגן</h1>
-        <p class="subtitle" id="piece-subtitle">טוען את השיעור הראשון ממקור האמת המוזיקלי…</p>
+  <!-- Compact Single-Row Top Bar (~46px) -->
+  <header class="app-topbar">
+    <div class="topbar-inner">
+      <div class="topbar-start">
+        <h1 class="brand-title">Music Mentor</h1>
+        <button
+          type="button"
+          id="midi-status-pill"
+          class="topbar-midi-btn"
+          data-connected="false"
+          data-error="false"
+          title="לחץ לפתיחת הגדרות חיבור MIDI"
+        >○ אין אורגן מחובר</button>
       </div>
-      <div class="status-badges">
-        <span class="badge badge-phase">MVP שלב D — שיעור מלא ופרופילים</span>
-        <span class="badge badge-gate" id="hardware-gate-badge" title="טרם חובר אורגן פיזי לבדיקת שער 0B">שער חומרה MIDI 0B: פתוח (לא אומת)</span>
+
+      <div class="topbar-end">
+        <button
+          type="button"
+          id="retention-due-banner"
+          class="topbar-retention-btn"
+          hidden
+          title="מומלצת בדיקת שימור קצרה (80% ומעלה ללא רמזים)"
+        >🔔 בדיקת שימור</button>
+
+        <button
+          type="button"
+          id="btn-open-profile"
+          class="topbar-btn"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="profile-drawer"
+        >
+          <span aria-hidden="true">👤</span>
+          <span id="topbar-profile-name">לומד 1</span>
+        </button>
+
+        <button
+          type="button"
+          id="btn-open-settings"
+          class="topbar-btn"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="settings-drawer"
+        >
+          <span aria-hidden="true">⚙</span>
+          <span>הגדרות</span>
+        </button>
       </div>
     </div>
   </header>
 
-  <main id="main-content" tabindex="-1" class="app-main">
+  <!-- Main Single-Screen Teacher Workspace (fits 1366x768 without vertical scroll) -->
+  <main id="main-content" tabindex="-1" class="lesson-workspace">
     <div id="status-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- Learner Profile Bar (strictly isolated, zero comparative ranking) -->
-    <section class="card profile-card" aria-labelledby="profile-heading">
-      <div class="card-header-line">
-        <h2 id="profile-heading" class="section-heading">פרופיל לומד אישי (התקדמות ביחס לעצמך בלבד)</h2>
-        <div class="session-timer-group">
-          <span class="meta-chip" id="session-timer-text">זמן אימון היום: 00:00 (מומלץ 10–20 דקות)</span>
-          <button type="button" id="btn-timer-toggle" class="btn btn-secondary">השהה שעון</button>
-        </div>
+    <!-- Row 1: Compact Piece, 8-Step Progress Bar & Session Timer -->
+    <section class="lesson-strip" aria-label="התקדמות בשיעור">
+      <div class="lesson-strip-piece">
+        <strong id="piece-subtitle" class="piece-title-compact">למרי הייתה כבשה קטנה</strong>
+        <span id="step-counter-text" class="step-counter-chip">שלב 1 מתוך 8</span>
       </div>
 
-      <div class="control-row profile-row">
-        <div id="profile-buttons" class="profile-buttons" role="group" aria-label="בחירת פרופיל לומד"></div>
+      <div id="lesson-steps-bar" class="lesson-progress-track" role="group" aria-label="שלבי השיעור הראשון (8 שלבים)"></div>
 
-        <div class="profile-actions">
-          <label for="profile-rename-input" class="visually-hidden">שם לומד חדש</label>
-          <input id="profile-rename-input" class="control-input" type="text" maxlength="40" placeholder="שם חדש לפרופיל">
-          <button type="button" id="btn-profile-rename" class="btn btn-secondary">שנה שם</button>
-          <button type="button" id="btn-profile-export" class="btn btn-secondary">ייצוא JSON</button>
-          <button type="button" id="btn-profile-reset" class="btn btn-danger">איפוס פרופיל</button>
-        </div>
-      </div>
-
-      <div id="retention-due-banner" class="retention-due-banner" hidden>
-        <strong>חזרת ליום אימון חדש — מומלצת בדיקת שימור קצרה לפני הוספת חומר חדש</strong>
-        <p>מבחן שימור נבדק ב־80% ומעלה ללא רמזים והדגמה מקדימה (מדד נפרד ואינו כישלון אישי).</p>
-        <button type="button" id="btn-start-retention-banner" class="btn btn-primary">התחל בדיקת שימור עכשיו</button>
-      </div>
-
-      <div class="readout-grid profile-stats-grid">
-        <div class="readout-item">
-          <span class="readout-label">סטטוס אבחון</span>
-          <strong id="prof-diagnosis-status">טרם בוצע</strong>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">תווים מוכרים (אוקטבה ומפתח)</span>
-          <strong id="prof-known-notes">טרם נרשמו</strong>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">מיומנויות (מתרגל / שולט / שימר)</span>
-          <strong id="prof-skills-summary">0 שלבים</strong>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">ניסיונות שמורים / שימור</span>
-          <strong id="prof-attempts-summary">0 ניסיונות · 0 שימור</strong>
-        </div>
+      <div class="lesson-strip-meta">
+        <span id="active-phrase-chip" class="phrase-chip">כל הקטע</span>
+        <button type="button" id="btn-timer-toggle" class="timer-chip" title="לחץ להשהייה או המשך (מומלץ 10–20 דקות)">
+          <span aria-hidden="true">⏱</span>
+          <span id="session-timer-text" dir="ltr">00:00</span>
+        </button>
       </div>
     </section>
 
-    <!-- Full First-Lesson Graded Ladder -->
-    <section class="card lesson-card" aria-labelledby="lesson-heading">
-      <div class="card-header-line">
-        <h2 id="lesson-heading" class="section-heading">מסלול השיעור הראשון — למרי הייתה כבשה קטנה</h2>
-        <div class="lesson-top-actions">
-          <button type="button" id="btn-open-diagnosis" class="btn btn-primary">אבחון קצר (עד 3 דקות · אופציונלי)</button>
-          <button type="button" id="btn-step-prev" class="btn btn-secondary">חזור שלב</button>
-          <button type="button" id="btn-step-next" class="btn btn-secondary">דלג / שלב הבא</button>
+    <!-- Row 2: 4 Core Modes (+ More Modes Popover) & Contextual Actions -->
+    <section class="mode-action-strip" aria-label="מצב עבודה ופעולות">
+      <div class="mode-tabs" role="group" aria-label="בחירת מצב תצוגה">
+        <button type="button" class="tab-btn mode-btn" data-mode="demo" aria-current="false">הדגמה</button>
+        <button type="button" class="tab-btn mode-btn" data-mode="wait_for_note" aria-current="true">לימוד</button>
+        <button type="button" class="tab-btn mode-btn" data-mode="independent_test" aria-current="false">מבחן</button>
+        <button type="button" class="tab-btn mode-btn" data-mode="summary" aria-current="false">סיכום</button>
+
+        <div class="popover-anchor">
+          <button
+            type="button"
+            id="btn-more-modes"
+            class="tab-btn tab-more-btn"
+            popovertarget="more-modes-popover"
+            aria-haspopup="menu"
+            aria-expanded="false"
+          >עוד מצבים ▾</button>
+
+          <div id="more-modes-popover" class="app-popover" popover="auto" aria-label="מצבי תרגול נוספים ואבחון">
+            <button type="button" class="popover-item mode-btn" data-mode="free_practice" aria-current="false">תרגול חופשי (ללא ציון)</button>
+            <button type="button" class="popover-item mode-btn" data-mode="rhythm_practice" aria-current="false">תרגול קצב (מטרונום)</button>
+            <button type="button" class="popover-item mode-btn" data-mode="retention_check" aria-current="false">מבחן שימור (שיעור הבא)</button>
+            <hr class="popover-sep">
+            <button type="button" id="btn-open-diagnosis" class="popover-item">🎯 אבחון קצר (עד 3 דקות · אופציונלי)</button>
+          </div>
         </div>
       </div>
-      <p class="helper-text" id="current-step-goal">בחר שלב במסלול, או התחל באבחון קצר שמתאים את נקודת ההתחלה לפי ביצוע.</p>
-      <div id="lesson-steps-bar" class="lesson-steps-bar" role="group" aria-label="שלבי השיעור הראשון"></div>
-    </section>
 
-    <!-- Mode switcher & MIDI source panel -->
-    <section class="card mode-midi-card" aria-labelledby="mode-heading">
-      <h2 id="mode-heading" class="section-heading">מצב עבודה וחיבור MIDI</h2>
-
-      <div class="control-row mode-row" role="group" aria-label="בחירת מצב תרגול">
-        <button type="button" class="btn mode-btn" data-mode="demo" aria-current="true">הדגמה</button>
-        <button type="button" class="btn mode-btn" data-mode="free_practice" aria-current="false">תרגול חופשי</button>
-        <button type="button" class="btn mode-btn" data-mode="wait_for_note" aria-current="false">לימוד: המתנה לתו נכון</button>
-        <button type="button" class="btn mode-btn" data-mode="rhythm_practice" aria-current="false">תרגול קצב (מטרונום)</button>
-        <button type="button" class="btn mode-btn" data-mode="independent_test" aria-current="false">מבחן עצמאי (ללא רמזים)</button>
-        <button type="button" class="btn mode-btn" data-mode="retention_check" aria-current="false">מבחן שימור (שיעור הבא)</button>
-      </div>
-
-      <div class="control-row midi-row">
-        <div class="field-group">
-          <label for="midi-device-select">התקן MIDI (בחירה לפי שם)</label>
-          <select id="midi-device-select" class="control-select">
-            <option value="">לא נמצאו התקני MIDI מחוברים</option>
-          </select>
-        </div>
-
-        <div class="field-group">
-          <label for="midi-channel-select">ערוץ MIDI</label>
-          <select id="midi-channel-select" class="control-select">
-            <option value="" selected>כל הערוצים</option>
-            <option value="0">ערוץ 1</option>
-            <option value="1">ערוץ 2</option>
-            <option value="2">ערוץ 3</option>
-            <option value="3">ערוץ 4</option>
-          </select>
-        </div>
-
-        <button type="button" id="btn-midi-refresh" class="btn btn-secondary">רענן התקנים</button>
-        <button type="button" id="btn-midi-connect" class="btn btn-primary" disabled>חבר התקן</button>
-        <button type="button" id="btn-midi-disconnect" class="btn btn-danger" disabled>נתק</button>
-
-        <span class="midi-status-pill" id="midi-status-pill">קלט: מקלדת וירטואלית / סימולציה (אין אורגן מחובר)</span>
-      </div>
-
-      <details class="sim-details">
-        <summary>סימולציית MIDI לבדיקה ללא אורגן (סימולציה בלבד — אינו אימות חומרה)</summary>
-        <div class="sim-buttons">
-          <button type="button" class="btn btn-secondary sim-btn" data-sim="correct">סמלץ ביצוע נכון</button>
-          <button type="button" class="btn btn-secondary sim-btn" data-sim="wrong">סמלץ תו שגוי</button>
-          <button type="button" class="btn btn-secondary sim-btn" data-sim="missing">סמלץ תו חסר</button>
-          <button type="button" class="btn btn-secondary sim-btn" data-sim="extra">סמלץ תו נוסף</button>
-          <button type="button" class="btn btn-secondary sim-btn" data-sim="late_rhythm">סמלץ קצב מאוחר</button>
-          <button type="button" class="btn btn-danger sim-btn" data-sim="disconnect">סמלץ ניתוק התקן באמצע</button>
-        </div>
-      </details>
-    </section>
-
-    <!-- Primary playback, practice actions & accessibility toolbar -->
-    <section class="card controls-card" aria-labelledby="controls-heading">
-      <h2 id="controls-heading" class="section-heading">שליטה בהדגמה, בתרגול ובנגישות</h2>
-
-      <div class="control-row playback-row">
-        <button type="button" id="btn-play-toggle" class="btn btn-primary">
+      <div class="action-controls">
+        <button type="button" id="btn-play-toggle" class="btn-compact btn-primary">
           <span class="btn-icon" aria-hidden="true">▶</span>
           <span id="btn-play-label">נגן הדגמה</span>
         </button>
 
-        <button type="button" id="btn-play-slow" class="btn btn-secondary">
-          <span class="btn-icon" aria-hidden="true">🐢</span>
-          <span>הדגמה איטית (60%)</span>
+        <button type="button" id="btn-play-slow" class="btn-compact btn-secondary">
+          <span aria-hidden="true">🐢</span>
+          <span>איטי (60%)</span>
         </button>
 
-        <button type="button" id="btn-stop" class="btn btn-danger" disabled>
-          <span class="btn-icon" aria-hidden="true">■</span>
-          <span>עצור (Esc)</span>
+        <button type="button" id="btn-stop" class="btn-compact btn-danger" disabled>
+          <span aria-hidden="true">■</span>
+          <span>עצור</span>
         </button>
 
-        <div class="field-group">
-          <label for="speed-select">מהירות הדגמה / קצב</label>
-          <select id="speed-select" class="control-select">
-            <option value="0.5">50% — איטי מאוד</option>
-            <option value="0.6">60% — איטי</option>
-            <option value="0.75">75% — מתון</option>
-            <option value="1" selected>100% — קצב מקור</option>
-            <option value="1.15">115% — זריז</option>
-          </select>
+        <div id="practice-action-row" class="practice-inline-actions" hidden>
+          <button type="button" id="btn-practice-start" class="btn-compact btn-primary">התחל תרגול</button>
+          <button type="button" id="btn-practice-finish" class="btn-compact btn-secondary" disabled>סיים ובדוק</button>
+          <button type="button" id="btn-practice-reset" class="btn-compact btn-ghost">אפס</button>
         </div>
 
-        <button type="button" id="btn-metronome" class="btn btn-toggle" aria-pressed="false">
-          <span class="toggle-dot" aria-hidden="true">○</span>
-          <span>מטרונום</span>
-        </button>
-      </div>
+        <div class="popover-anchor">
+          <button
+            type="button"
+            id="btn-more-options"
+            class="btn-compact btn-ghost"
+            popovertarget="more-options-popover"
+            aria-haspopup="menu"
+            aria-expanded="false"
+          >אפשרויות ▾</button>
 
-      <!-- Practice session controls & Hint bar -->
-      <div class="control-row practice-action-row" id="practice-action-row" hidden>
-        <button type="button" id="btn-practice-start" class="btn btn-primary">התחל ניסיון</button>
-        <button type="button" id="btn-practice-finish" class="btn btn-secondary" disabled>סיים ניסיון ובדוק</button>
-        <button type="button" id="btn-practice-reset" class="btn btn-secondary">אפס ניסיון</button>
+          <div id="more-options-popover" class="app-popover app-popover-wide" popover="auto" aria-label="אפשרויות קצב ומקטעים">
+            <div class="popover-section">
+              <label for="speed-select" class="popover-label">מהירות הדגמה / קצב</label>
+              <select id="speed-select" class="control-select control-select-compact">
+                <option value="0.5">50% — איטי מאוד</option>
+                <option value="0.6">60% — איטי</option>
+                <option value="0.75">75% — מתון</option>
+                <option value="0.8">80% — רגוע</option>
+                <option value="1" selected>100% — קצב מקור</option>
+                <option value="1.15">115% — זריז</option>
+              </select>
+            </div>
 
-        <div class="hint-group" id="hint-group">
-          <span class="hint-counter-badge" id="hint-counter-badge">רמזים בניסיון: 0</span>
-          <button type="button" class="btn btn-secondary hint-btn" data-hint="show_note_name">רמז: שם תו (+1)</button>
-          <button type="button" class="btn btn-secondary hint-btn" data-hint="highlight_key_or_note">רמז: הדגש קליד (+1)</button>
-          <button type="button" class="btn btn-secondary hint-btn" data-hint="replay_note_or_phrase">רמז: השמע תו/מקטע (+1)</button>
-          <button type="button" class="btn btn-secondary hint-btn" data-hint="extra_full_demo">רמז: הדגמה מלאה (+1)</button>
-        </div>
-      </div>
+            <div class="popover-section popover-row">
+              <button type="button" id="btn-metronome" class="btn-compact btn-toggle" aria-pressed="false">
+                <span class="toggle-dot" aria-hidden="true">○</span>
+                <span>מטרונום</span>
+              </button>
+              <button type="button" id="btn-prev-phrase" class="btn-compact btn-secondary">מקטע קודם (←)</button>
+              <button type="button" id="btn-next-phrase" class="btn-compact btn-secondary">מקטע הבא (→)</button>
+            </div>
 
-      <div class="control-row a11y-row">
-        <button type="button" id="btn-hebrew-names" class="btn btn-toggle" aria-pressed="false">
-          <span class="toggle-dot" aria-hidden="true">○</span>
-          <span>שמות תווים בעברית (תצוגה)</span>
-        </button>
-
-        <button type="button" id="btn-fingering" class="btn btn-toggle" aria-pressed="false">
-          <span class="toggle-dot" aria-hidden="true">○</span>
-          <span>אצבוע מוצע (1–5)</span>
-        </button>
-
-        <div class="field-group">
-          <label for="zoom-select">הגדלת חמשה</label>
-          <select id="zoom-select" class="control-select">
-            <option value="1" selected>100% (מרווח 14px)</option>
-            <option value="1.25">125% (מרווח 17.5px)</option>
-            <option value="1.5">150% (מרווח 21px)</option>
-            <option value="2">200% (מרווח 28px)</option>
-          </select>
-        </div>
-
-        <button type="button" id="btn-high-contrast" class="btn btn-toggle" aria-pressed="false">
-          <span class="toggle-dot" aria-hidden="true">○</span>
-          <span>ניגודיות גבוהה</span>
-        </button>
-
-        <button type="button" id="btn-reduced-motion" class="btn btn-toggle" aria-pressed="false">
-          <span class="toggle-dot" aria-hidden="true">○</span>
-          <span>הפחת אנימציות</span>
-        </button>
-      </div>
-    </section>
-
-    <!-- Phrase navigation landmark -->
-    <nav class="card phrase-nav" aria-label="בחירת מקטע">
-      <div class="phrase-nav-header">
-        <h2 class="section-heading">בחירת מקטע בתוך היצירה הפעילה</h2>
-        <div class="phrase-step-buttons">
-          <button type="button" id="btn-prev-phrase" class="btn btn-secondary">
-            <span>מקטע קודם (← / PgUp)</span>
-          </button>
-          <button type="button" id="btn-next-phrase" class="btn btn-secondary">
-            <span>מקטע הבא (→ / PgDn)</span>
-          </button>
-        </div>
-      </div>
-      <div id="phrase-buttons" class="phrase-buttons"></div>
-    </nav>
-
-    <!-- Focused Feedback & Separated Metrics Card -->
-    <section class="card feedback-card" aria-labelledby="feedback-heading">
-      <div class="card-header-line">
-        <h2 id="feedback-heading" class="section-heading">משוב ממוקד ומדדי ביצוע</h2>
-        <span class="meta-chip" id="mode-indicator-chip">מצב: הדגמה</span>
-      </div>
-
-      <div class="feedback-banner" id="feedback-banner" data-tone="neutral">
-        <strong id="feedback-headline">בחר שלב במסלול השיעור או הפעל הדגמה.</strong>
-        <p id="feedback-action">במצב ״המתנה לתו נכון״ אין לחץ זמן; במבחן עצמאי נדרשים 2 ביצועים מלאים של 90% ומעלה ללא רמזים.</p>
-        <div class="feedback-pair" id="feedback-pair" hidden>
-          <span>צפוי: <strong id="feedback-expected">—</strong></span>
-          <span>נוגן: <strong id="feedback-played">—</strong></span>
-        </div>
-        <div class="enjoyment-row" id="enjoyment-row" hidden>
-          <span class="enjoyment-label">איך הייתה ההרגשה בתרגיל? (אופציונלי, 1–5):</span>
-          <div class="enjoyment-buttons" role="group" aria-label="דירוג הנאה אופציונלי">
-            <button type="button" class="btn btn-secondary enjoy-btn" data-rating="1">1</button>
-            <button type="button" class="btn btn-secondary enjoy-btn" data-rating="2">2</button>
-            <button type="button" class="btn btn-secondary enjoy-btn" data-rating="3">3</button>
-            <button type="button" class="btn btn-secondary enjoy-btn" data-rating="4">4</button>
-            <button type="button" class="btn btn-secondary enjoy-btn" data-rating="5">5</button>
+            <div class="popover-section">
+              <span class="popover-label">בחירת מקטע ביצירה</span>
+              <div id="phrase-buttons" class="phrase-buttons-compact"></div>
+            </div>
           </div>
-          <span id="enjoyment-saved-msg" class="enjoyment-saved"></span>
-        </div>
-      </div>
-
-      <div class="readout-grid">
-        <div class="readout-item">
-          <span class="readout-label">מצב</span>
-          <strong id="playback-state-text">מוכן להדגמה</strong>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">תו פעיל כעת</span>
-          <strong id="active-note-text">—</strong>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">תיבה / פעמה</span>
-          <strong id="active-bar-text">—</strong>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">קצב אפקטיבי</span>
-          <strong id="effective-bpm-text" dir="ltr">—</strong>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">דיוק תווים M/(N+I)</span>
-          <strong id="metric-accuracy" dir="ltr">—</strong>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">קצב (מצב קצב בלבד)</span>
-          <strong id="metric-rhythm">— (ללא ציון קצב)</strong>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">רמזים / חפיפה</span>
-          <strong id="metric-hints-overlap">0 רמזים · 0 חפיפות</strong>
-        </div>
-        <div class="readout-item">
-          <span class="readout-label">בלוק מבחן / שימור</span>
-          <strong id="metric-block-status">—</strong>
         </div>
       </div>
     </section>
 
-    <!-- Musical staff (strictly LTR inside RTL page) -->
-    <section class="card staff-card" aria-labelledby="staff-heading">
-      <div class="card-header-line">
-        <h2 id="staff-heading" class="section-heading">חמשה (משמאל לימין)</h2>
-        <span class="meta-chip" id="staff-meta-chip">4/4 · מפתח סול · יד ימין</span>
+    <!-- Row 3: Center Teaching Stage (Prompt + Staff + Inline Feedback + Keyboard OR Summary View) -->
+    <section class="teaching-stage" aria-label="אזור הלימוד והנגינה">
+      <!-- Active Play / Learn / Demo / Test Stage -->
+      <div id="stage-play-view" class="stage-play-view">
+        <!-- Focused Teacher Prompt -->
+        <div class="teacher-prompt" id="teacher-prompt" data-mode="wait_for_note">
+          <div class="teacher-prompt-text">
+            <strong id="teacher-prompt-main" class="teacher-prompt-main">טוען את השיעור הראשון…</strong>
+            <span id="teacher-prompt-sub" class="teacher-prompt-sub">אפשר לנגן באורגן MIDI או במקלדת הווירטואלית למטה</span>
+          </div>
+          <div id="demo-progress-wrap" class="demo-progress-wrap" hidden aria-label="התקדמות הדגמה">
+            <div id="demo-progress-fill" class="demo-progress-fill"></div>
+          </div>
+        </div>
+
+        <!-- Musical Staff (Strictly LTR inside RTL interface) -->
+        <div class="staff-stage">
+          <div class="staff-stage-bar">
+            <span class="staff-meta-tiny" id="staff-meta-chip">4/4 · מפתח סול · יד ימין</span>
+            <div id="staff-phrase-pills" class="staff-phrase-pills" role="group" aria-label="בחירת משפט מהירה"></div>
+            <span class="staff-hint-tiny" id="staff-click-tip">לחץ על תיבה לבחירת מקטע · על תו להשמעה</span>
+          </div>
+          <div id="staff-viewport" class="staff-viewport" dir="ltr">
+            <div id="staff-canvas" class="staff-canvas"></div>
+          </div>
+        </div>
+
+        <!-- Compact Inline Feedback Strip directly adjacent to Staff & Keyboard -->
+        <div class="feedback-inline" id="feedback-banner" data-tone="neutral">
+          <strong id="feedback-headline" class="feedback-headline-inline">מוכן לנגינה — נגן את התו המסומן בחמשה.</strong>
+          <span id="feedback-action" class="feedback-action-inline"></span>
+          <span class="feedback-pair-inline" id="feedback-pair" hidden>
+            <span>צפוי: <strong id="feedback-expected">—</strong></span>
+            <span>· נוגן: <strong id="feedback-played">—</strong></span>
+          </span>
+          <span id="streak-chip" class="streak-chip" hidden></span>
+        </div>
+
+        <!-- Virtual Keyboard (Strictly LTR, directly attached below Staff & Feedback) -->
+        <div class="keyboard-stage">
+          <div id="keyboard-viewport" class="keyboard-viewport" dir="ltr">
+            <div id="virtual-keyboard" class="virtual-keyboard" role="group" aria-label="מקלדת וירטואלית מדו 4 עד דו 5"></div>
+          </div>
+        </div>
       </div>
-      <p class="helper-text">
-        במצב הדגמה לחץ על כל תו כדי לשמוע אותו. במצבי תרגול נגן באורגן MIDI או במקלדת הווירטואלית למטה.
-      </p>
-      <div id="staff-viewport" class="staff-viewport" dir="ltr">
-        <div id="staff-canvas" class="staff-canvas"></div>
+
+      <!-- Summary View (Mode 4: סיכום) -->
+      <div id="stage-summary-view" class="stage-summary-view" hidden>
+        <div class="summary-card">
+          <div class="summary-header">
+            <div>
+              <span class="summary-eyebrow" id="summary-scope-label">סיכום ביצוע</span>
+              <h2 id="summary-headline" class="summary-headline">טרם הושלם ניסיון במפגש זה</h2>
+            </div>
+            <span id="summary-status-badge" class="summary-status-badge" data-tone="neutral">ממתין לביצוע</span>
+          </div>
+
+          <div class="summary-metrics-grid">
+            <div class="summary-metric-box">
+              <span class="summary-metric-label">דיוק תווים</span>
+              <strong id="summary-accuracy" class="summary-metric-val" dir="ltr">—</strong>
+            </div>
+            <div class="summary-metric-box" id="summary-rhythm-box">
+              <span class="summary-metric-label">דיוק קצב</span>
+              <strong id="summary-rhythm" class="summary-metric-val">— (ללא ציון קצב)</strong>
+            </div>
+            <div class="summary-metric-box">
+              <span class="summary-metric-label">רמזים / חפיפות</span>
+              <strong id="summary-hints-overlap" class="summary-metric-val">0 רמזים · 0 חפיפות</strong>
+            </div>
+          </div>
+
+          <div class="summary-recommendation-box" id="summary-recommendation-box">
+            <strong>המלצת המורה:</strong>
+            <p id="summary-recommendation">התחל ניסיון במצב לימוד, קצב או מבחן עצמאי כדי לראות כאן ניתוח ממוקד והמלצה לצעד הבא.</p>
+          </div>
+
+          <div class="enjoyment-row" id="enjoyment-row" hidden>
+            <span class="enjoyment-label">איך הייתה ההרגשה בתרגיל? (אופציונלי, 1–5):</span>
+            <div class="enjoyment-buttons" role="group" aria-label="דירוג תחושה אישית אופציונלי">
+              <button type="button" class="btn-compact btn-secondary enjoy-btn" data-rating="1">1</button>
+              <button type="button" class="btn-compact btn-secondary enjoy-btn" data-rating="2">2</button>
+              <button type="button" class="btn-compact btn-secondary enjoy-btn" data-rating="3">3</button>
+              <button type="button" class="btn-compact btn-secondary enjoy-btn" data-rating="4">4</button>
+              <button type="button" class="btn-compact btn-secondary enjoy-btn" data-rating="5">5</button>
+            </div>
+            <span id="enjoyment-saved-msg" class="enjoyment-saved"></span>
+          </div>
+
+          <div class="summary-actions">
+            <button type="button" id="btn-summary-repeat" class="btn-compact btn-primary">חזור על המקטע</button>
+            <button type="button" id="btn-summary-slow" class="btn-compact btn-secondary">🐢 הדגמה איטית (60%)</button>
+            <button type="button" id="btn-summary-next" class="btn-compact btn-secondary">עבור לשלב הבא →</button>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- Virtual keyboard (strictly LTR) -->
-    <section class="card keyboard-card" aria-labelledby="keyboard-heading">
-      <div class="card-header-line">
-        <h2 id="keyboard-heading" class="section-heading">מקלדת וירטואלית (דו מרכזי מסומן ב־●)</h2>
-        <span class="meta-chip">טווח תצוגה: C4–C5</span>
+    <!-- Row 4: Compact Bottom Metrics & Lesson Navigation Bar -->
+    <footer class="bottom-bar" aria-label="מדדים וניווט שלבים">
+      <div class="bottom-metrics">
+        <span class="metric-inline">דיוק <strong id="metric-accuracy" dir="ltr">—</strong></span>
+        <span class="metric-sep" aria-hidden="true">·</span>
+        <span class="metric-inline">התקדמות <strong id="metric-progress" dir="ltr">0/0</strong></span>
+        <span class="metric-sep" aria-hidden="true">·</span>
+        <span class="metric-inline">קצב <strong id="effective-bpm-text" dir="ltr">80 BPM</strong></span>
+        <span id="metric-rhythm-wrap" class="metric-inline" hidden>
+          <span class="metric-sep" aria-hidden="true">·</span>
+          קצב ביצוע <strong id="metric-rhythm">—</strong>
+        </span>
+        <span id="metric-block-wrap" class="metric-inline" hidden>
+          <span class="metric-sep" aria-hidden="true">·</span>
+          בלוק <strong id="metric-block-status">—</strong>
+        </span>
       </div>
-      <div id="keyboard-viewport" class="keyboard-viewport" dir="ltr">
-        <div id="virtual-keyboard" class="virtual-keyboard" role="group" aria-label="מקלדת וירטואלית מדו 4 עד דו 5"></div>
-      </div>
-    </section>
 
-    <!-- Piece provenance, license & transparent diagnostics -->
-    <section class="card info-card" aria-labelledby="info-heading">
-      <h2 id="info-heading" class="section-heading">מקור היצירה, רישיון, סילבוס וטלמטריה</h2>
-      <dl class="info-list">
-        <div>
-          <dt>מקור היצירה</dt>
-          <dd id="piece-source" dir="ltr">—</dd>
+      <!-- Compact Navigation + Single Hint Popover Button -->
+      <div class="bottom-nav">
+        <button type="button" id="btn-step-prev" class="btn-compact btn-secondary">שלב קודם</button>
+
+        <div class="popover-anchor" id="hint-group">
+          <button
+            type="button"
+            id="btn-hint-popover"
+            class="btn-compact btn-secondary"
+            popovertarget="hints-popover"
+            aria-haspopup="menu"
+            aria-expanded="false"
+          >
+            <span>💡 רמז</span>
+            <span id="hint-counter-badge" class="hint-count-pill">0</span>
+          </button>
+
+          <div id="hints-popover" class="app-popover" popover="auto" aria-label="בחירת רמז">
+            <div class="popover-label">בקשת רמז נרשמת בספירת הרמזים של הניסיון</div>
+            <button type="button" class="popover-item hint-btn" data-hint="show_note_name">הצג שם תו (+1)</button>
+            <button type="button" class="popover-item hint-btn" data-hint="highlight_key_or_note">הדגש קליד ותו (+1)</button>
+            <button type="button" class="popover-item hint-btn" data-hint="replay_note_or_phrase">השמע את התו הנכון (+1)</button>
+            <button type="button" class="popover-item hint-btn" data-hint="extra_full_demo">הדגמה מלאה של המקטע (+1)</button>
+          </div>
         </div>
-        <div>
-          <dt>רישיון וסטטוס זכויות</dt>
-          <dd id="piece-license" dir="ltr">—</dd>
-        </div>
-        <div>
-          <dt>סטטוס סילבוס ופרטיות</dt>
-          <dd id="syllabus-note">הסילבוס טרם אומת מול מורה מקצועי (מתועד בהתאם ל־V1.3). כל נתוני הפרופילים נשמרים מקומית בלבד וללא שמירת זרם MIDI גולמי.</dd>
-        </div>
-        <div>
-          <dt>קיצורי מקלדת</dt>
-          <dd>
-            <kbd>Space</kbd> נגן/עצור · <kbd>Esc</kbd> עצירה · <kbd>→</kbd>/<kbd>PageDown</kbd> מקטע הבא · <kbd>←</kbd>/<kbd>PageUp</kbd> מקטע קודם · <kbd>Tab</kbd> ניווט (מנוטרלים בזמן מבחן עצמאי או שימור פעיל)
-          </dd>
-        </div>
-        <div>
-          <dt>מדד תזמון דפדפן (לא בדיקת חומרה)</dt>
-          <dd id="sync-telemetry">טרם הורצה הדגמה. (המדידה הפיזית של רמקול/אורגן מבוצעת בשער 0B בלבד.)</dd>
-        </div>
-      </dl>
-    </section>
+
+        <button type="button" id="btn-step-next" class="btn-compact btn-primary">השלב הבא</button>
+      </div>
+
+      <!-- Screen-reader / Settings mirror telemetry hooks -->
+      <span id="mode-indicator-chip" class="visually-hidden">מצב: לימוד</span>
+      <span id="playback-state-text" class="visually-hidden">מוכן</span>
+      <span id="active-note-text" class="visually-hidden">—</span>
+      <span id="active-bar-text" class="visually-hidden">—</span>
+      <span id="metric-hints-overlap" class="visually-hidden">0 רמזים · 0 חפיפות</span>
+    </footer>
   </main>
 
-  <footer class="app-footer">
-    <p>Music Mentor V1.3 · שרת מקומי (127.0.0.1 בלבד) · מקור אמת יחיד: PieceV1 · אחסון פרופילים מקומי ומבודד</p>
-  </footer>
+  <!-- Side Drawer 1: Learner Profile (Native Modal <dialog> per Modern Web Guidance) -->
+  <dialog id="profile-drawer" class="side-drawer" closedby="any" aria-labelledby="profile-drawer-title">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <h2 id="profile-drawer-title">פרופיל לומד אישי</h2>
+        <button type="button" id="btn-close-profile" class="btn-compact btn-ghost" aria-label="סגור פרופיל" autofocus>✕ סגור</button>
+      </div>
 
-  <!-- Native <dialog> for Optional <=3-Minute Diagnosis (Modern Web Guidance) -->
-  <dialog id="diagnosis-dialog" class="app-dialog" aria-labelledby="diag-title">
+      <div class="drawer-body">
+        <p class="drawer-note">התקדמות אישית בלבד — שני הפרופילים מבודדים לחלוטין וללא השוואה ביניהם.</p>
+
+        <div class="drawer-section">
+          <h3>החלפת לומד</h3>
+          <div id="profile-buttons" class="profile-buttons" role="group" aria-label="בחירת פרופיל לומד"></div>
+        </div>
+
+        <div id="profile-retention-card" class="retention-due-card" hidden>
+          <strong>חזרת ליום אימון חדש — מומלצת בדיקת שימור קצרה</strong>
+          <p>סף שימור: 80% ומעלה ללא רמזים והדגמה מקדימה (מדד עזר נפרד ואינו כישלון אישי).</p>
+          <button type="button" id="btn-start-retention-banner" class="btn-compact btn-primary">התחל בדיקת שימור עכשיו</button>
+        </div>
+
+        <div class="drawer-section">
+          <h3>יעד השלב הנוכחי</h3>
+          <p class="drawer-goal-text" id="current-step-goal">בחר שלב במסלול, או התחל באבחון קצר.</p>
+          <button type="button" id="btn-open-diagnosis-profile" class="btn-compact btn-secondary">🎯 אבחון קצר (עד 3 דקות · אופציונלי)</button>
+        </div>
+
+        <div class="drawer-section">
+          <h3>נתוני התקדמות</h3>
+          <div class="drawer-stats-grid">
+            <div class="drawer-stat">
+              <span class="drawer-stat-label">סטטוס אבחון</span>
+              <strong id="prof-diagnosis-status">טרם בוצע</strong>
+            </div>
+            <div class="drawer-stat">
+              <span class="drawer-stat-label">מיומנויות (מתרגל / שולט / שימר)</span>
+              <strong id="prof-skills-summary">0 שלבים</strong>
+            </div>
+            <div class="drawer-stat">
+              <span class="drawer-stat-label">ניסיונות שמורים / שימור</span>
+              <strong id="prof-attempts-summary">0 ניסיונות · 0 שימור</strong>
+            </div>
+            <div class="drawer-stat">
+              <span class="drawer-stat-label">תווים מוכרים (אוקטבה ומפתח)</span>
+              <strong id="prof-known-notes">טרם נרשמו</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="drawer-section">
+          <h3>שינוי שם לומד</h3>
+          <div class="drawer-inline-form">
+            <label for="profile-rename-input" class="visually-hidden">שם לומד חדש</label>
+            <input id="profile-rename-input" class="control-input" type="text" maxlength="40" placeholder="שם חדש לפרופיל">
+            <button type="button" id="btn-profile-rename" class="btn-compact btn-secondary">שנה שם</button>
+          </div>
+        </div>
+
+        <details class="drawer-details">
+          <summary>הגדרות מתקדמות (ייצוא JSON ואיפוס פרופיל)</summary>
+          <div class="drawer-details-body">
+            <button type="button" id="btn-profile-export" class="btn-compact btn-secondary">ייצוא פרופיל JSON</button>
+            <button type="button" id="btn-profile-reset" class="btn-compact btn-danger">איפוס פרופיל זה בלבד</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Side Drawer 2: Settings (MIDI, Accessibility, Display, Simulation & Provenance) -->
+  <dialog id="settings-drawer" class="side-drawer" closedby="any" aria-labelledby="settings-drawer-title">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <h2 id="settings-drawer-title">הגדרות MIDI ותצוגה</h2>
+        <button type="button" id="btn-close-settings" class="btn-compact btn-ghost" aria-label="סגור הגדרות" autofocus>✕ סגור</button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- MIDI Device Section -->
+        <div class="drawer-section">
+          <div class="drawer-section-head">
+            <h3>חיבור אורגן MIDI</h3>
+            <span class="badge-mini" id="hardware-gate-badge" title="טרם הושלם אימות שער 0B המלא">שער 0B: פתוח</span>
+          </div>
+
+          <div class="midi-status-box" id="settings-midi-status">אין אורגן מחובר כרגע (מקלדת וירטואלית זמינה).</div>
+
+          <div class="drawer-field">
+            <label for="midi-device-select">התקן MIDI (בחירה לפי שם)</label>
+            <select id="midi-device-select" class="control-select">
+              <option value="">לא נמצאו התקני MIDI מחוברים</option>
+            </select>
+          </div>
+
+          <div class="drawer-field">
+            <label for="midi-channel-select">ערוץ MIDI</label>
+            <select id="midi-channel-select" class="control-select">
+              <option value="" selected>כל הערוצים</option>
+              <option value="0">ערוץ 1</option>
+              <option value="1">ערוץ 2</option>
+              <option value="2">ערוץ 3</option>
+              <option value="3">ערוץ 4</option>
+            </select>
+          </div>
+
+          <div class="drawer-btn-row">
+            <button type="button" id="btn-midi-refresh" class="btn-compact btn-secondary">רענן התקנים</button>
+            <button type="button" id="btn-midi-connect" class="btn-compact btn-primary" disabled>חבר התקן</button>
+            <button type="button" id="btn-midi-disconnect" class="btn-compact btn-danger" disabled>נתק</button>
+          </div>
+
+          <details class="drawer-details sim-details">
+            <summary>סימולציית MIDI לבדיקה ללא אורגן (אינו אימות חומרה)</summary>
+            <div class="sim-buttons">
+              <button type="button" class="btn-compact btn-secondary sim-btn" data-sim="correct">ביצוע נכון</button>
+              <button type="button" class="btn-compact btn-secondary sim-btn" data-sim="wrong">תו שגוי</button>
+              <button type="button" class="btn-compact btn-secondary sim-btn" data-sim="missing">תו חסר</button>
+              <button type="button" class="btn-compact btn-secondary sim-btn" data-sim="extra">תו נוסף</button>
+              <button type="button" class="btn-compact btn-secondary sim-btn" data-sim="late_rhythm">קצב מאוחר</button>
+              <button type="button" class="btn-compact btn-danger sim-btn" data-sim="disconnect">ניתוק באמצע</button>
+            </div>
+          </details>
+        </div>
+
+        <!-- Display & Accessibility Section -->
+        <div class="drawer-section">
+          <h3>תצוגה ונגישות</h3>
+
+          <div class="drawer-toggles">
+            <button type="button" id="btn-hebrew-names" class="btn-compact btn-toggle" aria-pressed="false">
+              <span class="toggle-dot" aria-hidden="true">○</span>
+              <span>שמות תווים בעברית על החמשה</span>
+            </button>
+
+            <button type="button" id="btn-fingering" class="btn-compact btn-toggle" aria-pressed="false">
+              <span class="toggle-dot" aria-hidden="true">○</span>
+              <span>אצבוע מוצע על החמשה (1–5)</span>
+            </button>
+
+            <button type="button" id="btn-high-contrast" class="btn-compact btn-toggle" aria-pressed="false">
+              <span class="toggle-dot" aria-hidden="true">○</span>
+              <span>ניגודיות גבוהה</span>
+            </button>
+
+            <button type="button" id="btn-reduced-motion" class="btn-compact btn-toggle" aria-pressed="false">
+              <span class="toggle-dot" aria-hidden="true">○</span>
+              <span>הפחת אנימציות</span>
+            </button>
+          </div>
+
+          <div class="drawer-field">
+            <label for="zoom-select">הגדלת חמשה (שומר על קריאות גם מעל 100%)</label>
+            <select id="zoom-select" class="control-select">
+              <option value="1" selected>100% (מרווח 14px)</option>
+              <option value="1.25">125% (מרווח 17.5px)</option>
+              <option value="1.5">150% (מרווח 21px)</option>
+              <option value="2">200% (מרווח 28px)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Provenance, Shortcuts & Telemetry -->
+        <details class="drawer-details">
+          <summary>קיצורי מקלדת, מקור היצירה וטלמטריה</summary>
+          <dl class="info-list">
+            <div>
+              <dt>קיצורי מקלדת (מנוטרלים במבחן עצמאי פעיל)</dt>
+              <dd>
+                <kbd>Space</kbd> נגן/עצור · <kbd>Esc</kbd> עצירה · <kbd>→</kbd>/<kbd>PgDn</kbd> מקטע הבא · <kbd>←</kbd>/<kbd>PgUp</kbd> מקטע קודם
+              </dd>
+            </div>
+            <div>
+              <dt>מקור היצירה</dt>
+              <dd id="piece-source" dir="ltr">—</dd>
+            </div>
+            <div>
+              <dt>רישיון וסטטוס זכויות</dt>
+              <dd id="piece-license" dir="ltr">—</dd>
+            </div>
+            <div>
+              <dt>סילבוס ופרטיות</dt>
+              <dd id="syllabus-note">כל נתוני הפרופילים נשמרים מקומית בלבד (127.0.0.1) וללא שמירת זרם MIDI גולמי.</dd>
+            </div>
+            <div>
+              <dt>מדד תזמון דפדפן (לא בדיקת חומרה)</dt>
+              <dd id="sync-telemetry">טרם הורצה הדגמה.</dd>
+            </div>
+          </dl>
+        </details>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog> for Optional <=3-Minute Diagnosis -->
+  <dialog id="diagnosis-dialog" class="app-dialog" closedby="any" aria-labelledby="diag-title">
     <div class="dialog-header">
       <h2 id="diag-title">אבחון קצר (עד 3 דקות · ניתן לדילוג)</h2>
       <span class="meta-chip" id="diag-timer">נותר: 03:00</span>
@@ -373,7 +532,7 @@
       <span class="meta-chip" id="diag-midi-status">בודק חיבור אורגן MIDI…</span>
     </div>
     <p class="helper-text">
-      האבחון בודק בקצרה 3 מיומנויות במפתח סול (Treble clef, לא סולם סול מז׳ור): דו מרכזי, דו–רה–מי, ורצף קצר. אפשר לנגן באורגן MIDI או במקשים למטה.
+      האבחון בודק בקצרה 3 מיומנויות במפתח סול (Treble clef): דו מרכזי, דו–רה–מי, ורצף קצר. אפשר לנגן באורגן MIDI או במקשים למטה.
     </p>
 
     <div class="diag-task-box">
@@ -381,29 +540,29 @@
       <p id="diag-task-instruction">מצא ולחץ פעם אחת על דו מרכזי (C4).</p>
       <div class="diag-captured">תווים שנקלטו במשימה זו: <strong id="diag-captured-list">—</strong></div>
       <div class="diag-keys" dir="ltr" role="group" aria-label="מקשי קלט לאבחון">
-        <button type="button" class="btn btn-secondary diag-key-btn" data-pitch="60">● דו 4 (C4)</button>
-        <button type="button" class="btn btn-secondary diag-key-btn" data-pitch="62">רה 4 (D4)</button>
-        <button type="button" class="btn btn-secondary diag-key-btn" data-pitch="64">מי 4 (E4)</button>
-        <button type="button" class="btn btn-secondary diag-key-btn" data-pitch="65">פה 4 (F4)</button>
-        <button type="button" class="btn btn-secondary diag-key-btn" data-pitch="67">סול 4 (G4)</button>
+        <button type="button" class="btn-compact btn-secondary diag-key-btn" data-pitch="60">● דו 4 (C4)</button>
+        <button type="button" class="btn-compact btn-secondary diag-key-btn" data-pitch="62">רה 4 (D4)</button>
+        <button type="button" class="btn-compact btn-secondary diag-key-btn" data-pitch="64">מי 4 (E4)</button>
+        <button type="button" class="btn-compact btn-secondary diag-key-btn" data-pitch="65">פה 4 (F4)</button>
+        <button type="button" class="btn-compact btn-secondary diag-key-btn" data-pitch="67">סול 4 (G4)</button>
       </div>
     </div>
 
     <div class="dialog-actions">
-      <button type="button" id="btn-diag-clear" class="btn btn-secondary">נקה משימה זו</button>
-      <button type="button" id="btn-diag-next" class="btn btn-primary">למשימה הבאה</button>
-      <button type="button" id="btn-diag-skip" class="btn btn-secondary">דלג על האבחון</button>
-      <button type="button" id="btn-diag-close" class="btn btn-danger">סגור</button>
+      <button type="button" id="btn-diag-clear" class="btn-compact btn-secondary">נקה משימה זו</button>
+      <button type="button" id="btn-diag-next" class="btn-compact btn-primary">למשימה הבאה</button>
+      <button type="button" id="btn-diag-skip" class="btn-compact btn-secondary">דלג על האבחון</button>
+      <button type="button" id="btn-diag-close" class="btn-compact btn-danger">סגור</button>
     </div>
   </dialog>
 
   <!-- Native <dialog> for Isolated Profile Reset Confirmation -->
-  <dialog id="reset-dialog" class="app-dialog" aria-labelledby="reset-title">
+  <dialog id="reset-dialog" class="app-dialog" closedby="any" aria-labelledby="reset-title">
     <h2 id="reset-title">אישור איפוס פרופיל</h2>
     <p id="reset-dialog-text">האם לאפס את כל ההתקדמות של הפרופיל הפעיל בלבד? הפרופיל השני לא יושפע.</p>
     <div class="dialog-actions">
-      <button type="button" id="btn-reset-confirm" class="btn btn-danger">כן, אפס פרופיל זה בלבד</button>
-      <button type="button" id="btn-reset-cancel" class="btn btn-secondary">ביטול</button>
+      <button type="button" id="btn-reset-confirm" class="btn-compact btn-danger">כן, אפס פרופיל זה בלבד</button>
+      <button type="button" id="btn-reset-cancel" class="btn-compact btn-secondary">ביטול</button>
     </div>
   </dialog>
 
