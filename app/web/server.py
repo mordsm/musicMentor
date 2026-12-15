@@ -11,7 +11,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Sequence
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from app.content import PieceV1, list_content_pieces, piece_to_ui_payload
 from app.content.projections import slice_piece_events
@@ -32,6 +32,7 @@ from app.practice_v1 import (
     evaluate_practice_attempt,
 )
 from app.profiles_v1 import ProfileStoreV1
+from app.teacher_v1 import TeacherOrchestrator
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8085
@@ -133,6 +134,8 @@ def create_mentor_web_handler(
     bridge = midi_bridge if midi_bridge is not None else MidiBridgeService()
     store = profile_store if profile_store is not None else ProfileStoreV1()
     blocks_lock = threading.RLock()
+    teacher_lock = threading.RLock()
+    teacher = TeacherOrchestrator(pieces_by_id=pieces_by_id, profile_store=store)
     # Isolated per (profile_id, piece_id, phrase_id) so 2 learners never share test blocks!
     independent_blocks: dict[tuple[str, str, str | None], IndependentTestBlock] = {}
 
@@ -242,6 +245,13 @@ def create_mentor_web_handler(
                 self._handle_midi_sse()
                 return
 
+            if path == "/api/teacher/state":
+                qs = parse_qs(parsed.query)
+                profile_id = (qs.get("profile_id") or ["learner_1"])[0]
+                with teacher_lock:
+                    self._write_json(HTTPStatus.OK, {"teacher": teacher.get_state(profile_id)})
+                return
+
             if path in {"/", "/index.html"}:
                 index_file = _resolve_static_path("index.html")
                 if index_file is None:
@@ -263,6 +273,35 @@ def create_mentor_web_handler(
                     self._write_json(HTTPStatus.NOT_FOUND, {"error": "static asset not found"})
                     return
                 self._write_file(target)
+                return
+
+            if path == "/api/teacher/session":
+                try:
+                    profile_id = str(payload.get("profile_id") or "learner_1")
+                    start_step_id = payload.get("start_step_id")
+                    teacher_name = payload.get("teacher_name")
+                    raw_units = payload.get("unit_ids")
+                    unit_ids = tuple(str(u) for u in raw_units) if isinstance(raw_units, list) and raw_units else None
+                    with teacher_lock:
+                        state_doc = teacher.start_lesson(
+                            profile_id,
+                            unit_ids=unit_ids,
+                            start_step_id=str(start_step_id) if start_step_id else None,
+                            teacher_name=str(teacher_name) if teacher_name else None,
+                        )
+                    self._write_json(HTTPStatus.OK, {"teacher": state_doc})
+                except (KeyError, TypeError, ValueError) as exc:
+                    self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/teacher/event":
+                try:
+                    profile_id = str(payload.get("profile_id") or "learner_1")
+                    with teacher_lock:
+                        state_doc = teacher.handle_event(profile_id, payload)
+                    self._write_json(HTTPStatus.OK, {"teacher": state_doc})
+                except (KeyError, TypeError, ValueError) as exc:
+                    self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
 
             self._write_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
@@ -608,6 +647,35 @@ def create_mentor_web_handler(
                 except (KeyError, TypeError, ValueError) as exc:
                     self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                     return
+
+            if path == "/api/teacher/session":
+                try:
+                    profile_id = str(payload.get("profile_id") or "learner_1")
+                    start_step_id = payload.get("start_step_id")
+                    teacher_name = payload.get("teacher_name")
+                    raw_units = payload.get("unit_ids")
+                    unit_ids = tuple(str(u) for u in raw_units) if isinstance(raw_units, list) and raw_units else None
+                    with teacher_lock:
+                        state_doc = teacher.start_lesson(
+                            profile_id,
+                            unit_ids=unit_ids,
+                            start_step_id=str(start_step_id) if start_step_id else None,
+                            teacher_name=str(teacher_name) if teacher_name else None,
+                        )
+                    self._write_json(HTTPStatus.OK, {"teacher": state_doc})
+                except (KeyError, TypeError, ValueError) as exc:
+                    self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/teacher/event":
+                try:
+                    profile_id = str(payload.get("profile_id") or "learner_1")
+                    with teacher_lock:
+                        state_doc = teacher.handle_event(profile_id, payload)
+                    self._write_json(HTTPStatus.OK, {"teacher": state_doc})
+                except (KeyError, TypeError, ValueError) as exc:
+                    self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
 
             self._write_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 

@@ -87,14 +87,20 @@
     diagTaskIndex: 0,
     diagStartPerfS: 0,
     diagCapturedByTask: {},
-    // Interactive English Guide Mode & Guided Learning Voice Coach
+    // Interactive English Guide Mode & Private Lesson (Emma)
     explainMode: false,
     explainVoiceEnabled: true,
     explainHoveredEl: null,
     coachVoiceEnabled: true,
     preferredVoiceName: window.localStorage.getItem("music_mentor_voice") || "",
     noteConsecutiveWrong: 0,
+    privateLessonActive: false,
+    privateLessonState: null,
   };
+
+  let demoCompletionResolver = null;
+  let teacherAudio = null;
+  let hesitationIntervalId = null;
 
   const STEP_COACH_INTROS = {
     step_single_note: "Step 1: Single notes.",
@@ -203,6 +209,24 @@
     btnPracticeReset: document.getElementById("btn-practice-reset"),
     btnCoachVoice: document.getElementById("btn-coach-voice"),
     btnCoachSkip: document.getElementById("btn-coach-skip"),
+    // Private Lesson (Emma) UI
+    btnPrivateLesson: document.getElementById("btn-private-lesson"),
+    btnPrivateLessonLabel: document.getElementById("btn-private-lesson-label"),
+    privateLessonBar: document.getElementById("private-lesson-bar"),
+    plTeacherName: document.getElementById("pl-teacher-name"),
+    plTurnPill: document.getElementById("pl-turn-pill"),
+    plHintPill: document.getElementById("pl-hint-pill"),
+    plCaption: document.getElementById("pl-caption"),
+    plReviewActions: document.getElementById("pl-review-actions"),
+    btnPlRepeat: document.getElementById("btn-pl-repeat"),
+    btnPlSlower: document.getElementById("btn-pl-slower"),
+    btnPlPause: document.getElementById("btn-pl-pause"),
+    btnPlSkip: document.getElementById("btn-pl-skip"),
+    btnPlStop: document.getElementById("btn-pl-stop"),
+    btnPlContinueGuided: document.getElementById("btn-pl-continue-guided"),
+    btnPlStartIndep: document.getElementById("btn-pl-start-indep"),
+    btnPlFinishIndep: document.getElementById("btn-pl-finish-indep"),
+    btnPlNextUnit: document.getElementById("btn-pl-next-unit"),
     hintGroup: document.getElementById("hint-group"),
     btnHintPopover: document.getElementById("btn-hint-popover"),
     hintsPopover: document.getElementById("hints-popover"),
@@ -1612,23 +1636,267 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Demo Playback Orchestration (with live progress bar)
+  // Private Lesson (Emma) Client Bridge — Single Authoritative Backend State
   // ---------------------------------------------------------------------------
-  async function startDemo(speedOverride = null, { isHint = false } = {}) {
-    if (!state.piece) return;
+  const PL_TURN_LABELS = {
+    IDLE: "Ready",
+    GREETING: "Emma is speaking",
+    PLAN: "Planning",
+    EXPLAIN: "Emma is explaining",
+    DEMONSTRATE: "Listen — Demonstrating",
+    READY: "Your Turn",
+    GUIDED_PLAY: "Your Turn (Guided)",
+    TARGETED_PRACTICE: "Your Turn (Focus)",
+    REVIEW: "Review",
+    INDEPENDENT_CHECK: "Independent Check (No Hints)",
+    SUMMARY: "Lesson Summary",
+    PAUSED: "Paused",
+    DISCONNECTED: "MIDI Disconnected",
+    END: "Lesson Ended",
+  };
+
+  function getTeacherAudio() {
+    if (!teacherAudio && typeof window.TeacherAudioCoordinator === "function") {
+      teacherAudio = new window.TeacherAudioCoordinator({
+        createUtterance: createSoftEnglishUtterance,
+        isVoiceEnabled: () => state.coachVoiceEnabled && !state.explainMode,
+        runDemo: ({ tempoScale, eventIndices }) =>
+          startDemo(tempoScale, { isHint: false, eventIndices, fromTeacher: true }),
+        stopDemo: () => stopDemo(false),
+      });
+    }
+    return teacherAudio;
+  }
+
+  function applyPrivateLessonState(pl) {
+    if (!pl) return;
+    state.privateLessonState = pl;
+    const isActive = Boolean(pl.active);
+    state.privateLessonActive = isActive;
+
+    if (els.btnPrivateLesson) {
+      els.btnPrivateLesson.setAttribute("aria-pressed", String(isActive));
+      els.btnPrivateLessonLabel.textContent = isActive ? "שיעור פרטי פעיל (Emma)" : "שיעור פרטי (Emma)";
+    }
+    if (els.privateLessonBar) els.privateLessonBar.hidden = !isActive;
+    if (els.teacherPrompt) els.teacherPrompt.hidden = isActive;
+
+    if (!isActive) {
+      if (pl.decision?.directive?.caption_text) {
+        setFeedback({ tone: "neutral", headline: pl.decision.directive.caption_text });
+      }
+      renderStaff();
+      renderVirtualKeyboard();
+      return;
+    }
+
+    // Ensure main play stage is visible
+    els.stagePlayView.hidden = false;
+    els.stageSummaryView.hidden = true;
+
+    const st = pl.state || "READY";
+    if (els.plTeacherName) els.plTeacherName.textContent = `🎹 ${pl.teacher_name || "Emma"}`;
+    if (els.plTurnPill) {
+      els.plTurnPill.dataset.state = st;
+      els.plTurnPill.textContent = PL_TURN_LABELS[st] || st;
+    }
+    if (els.plHintPill) {
+      els.plHintPill.textContent = st === "INDEPENDENT_CHECK" ? "Hints: H0 (Independent)" : `Hints: ${pl.hint_level || "H3"}`;
+    }
+    if (els.btnPlPause) {
+      els.btnPlPause.textContent = st === "PAUSED" ? "▶ Resume" : "⏸ Pause";
+    }
+    if (pl.decision?.directive?.caption_text && els.plCaption) {
+      els.plCaption.textContent = pl.decision.directive.caption_text;
+    }
+
+    // Sync PieceV1 & phrase strictly from authoritative active_segment
+    const seg = pl.active_segment;
+    if (seg && state.piecesMap[seg.piece_id]) {
+      const pieceObj = state.piecesMap[seg.piece_id];
+      const needPieceLoad = !state.piece || state.piece.id !== pieceObj.id;
+      if (seg.step_id) state.currentStepId = seg.step_id;
+      if (needPieceLoad) {
+        loadPieceIntoView(pieceObj, seg.phrase_id);
+      } else if (seg.phrase_id) {
+        const opts = getScopeOptions();
+        const found = opts.findIndex((o) => o.phrase_id === seg.phrase_id);
+        if (found >= 0 && found !== state.selectedPhraseIndex) {
+          state.selectedPhraseIndex = found;
+          renderPhraseButtons();
+        }
+      }
+      renderLessonStepsBar();
+    }
+
+    // Apply HintLevel (H3/H2/H1/H0) cleanly to staff & keyboard (§9)
+    const hl = st === "INDEPENDENT_CHECK" ? "H0" : (pl.hint_level || "H3");
+    state.showHebrewNames = hl === "H3" || hl === "H2";
+    state.showFingering = hl === "H3";
+    updateToggleVisual(els.btnHebrewNames, state.showHebrewNames);
+    updateToggleVisual(els.btnFingering, state.showFingering);
+
+    // Sync target highlight & cursor
+    if (st === "INDEPENDENT_CHECK") {
+      state.mode = "independent_test";
+      state.targetPitch = null;
+      state.targetFinger = null;
+      state.hintKeyPitch = null;
+    } else {
+      state.mode = "wait_for_note";
+      const exp = pl.expected_note;
+      if (exp && (st === "GUIDED_PLAY" || st === "TARGETED_PRACTICE" || st === "READY")) {
+        state.targetPitch = (hl === "H3" || hl === "H2" || pl.decision?.highlight_target_key) ? exp.pitch : null;
+        state.targetFinger = hl === "H3" ? (exp.fingering || null) : null;
+        state.hintKeyPitch = pl.guided_progress?.target_highlighted ? exp.pitch : null;
+        state.activeEventIndex = exp.event_index;
+      } else {
+        state.targetPitch = null;
+        state.targetFinger = null;
+        state.hintKeyPitch = null;
+      }
+    }
+
+    renderStaff();
+    renderVirtualKeyboard();
+    if (pl.expected_event_index !== null && pl.expected_event_index !== undefined && st !== "INDEPENDENT_CHECK") {
+      updateStaffMarker(pl.expected_event_index);
+    }
+
+    // Hide live accuracy percentages during active guided play (§12), show at REVIEW!
+    if (st === "GUIDED_PLAY" || st === "TARGETED_PRACTICE" || st === "READY") {
+      els.metricAccuracy.textContent = "בלימוד";
+      if (pl.guided_progress) {
+        els.metricProgress.textContent = `${pl.guided_progress.cursor}/${pl.guided_progress.total}`;
+      }
+    } else if (st === "REVIEW" && pl.decision?.action === "independent_review" && pl.last_independent_result) {
+      const al = pl.last_independent_result.alignment;
+      const blk = pl.last_independent_result.block;
+      els.metricAccuracy.textContent = al ? `${al.accuracy_percent}% (${al.accuracy_ratio})` : "—";
+      if (blk) renderBlockStatus(blk);
+      setFeedback({
+        tone: blk?.block_status === "INDEPENDENT_PASSED" ? "success" : "neutral",
+        headline: al ? `מבחן עצמאי (H0): ${al.accuracy_percent}% (${al.accuracy_ratio})` : "מבחן עצמאי הושלם",
+        action: pl.decision?.directive?.caption_text || "",
+      });
+    } else if (st === "REVIEW" && pl.last_guided_metrics) {
+      const m = pl.last_guided_metrics;
+      els.metricAccuracy.textContent = m.first_pass_percent != null
+        ? `פעם 1: ${m.first_pass_percent}% · השלמה: ${m.completion_percent}%`
+        : "—";
+      setFeedback({
+        tone: "success",
+        headline: `הושלם (${m.completion_ratio}) · דיוק פעם ראשונה: ${m.first_pass_percent}% (${m.first_pass_ratio})`,
+        action: "אפשר לבחור מבחן עצמאי, חזרה מודרכת, או המשך למשפט הבא.",
+      });
+    } else if (st === "REVIEW" && pl.last_independent_result) {
+      const al = pl.last_independent_result.alignment;
+      els.metricAccuracy.textContent = al ? `${al.accuracy_percent}% (${al.accuracy_ratio})` : "—";
+    }
+
+    // Contextual review / independent action buttons
+    const offers = new Set(pl.decision?.offer_actions || []);
+    const showReviewBar = st === "REVIEW" || st === "INDEPENDENT_CHECK";
+    if (els.plReviewActions) els.plReviewActions.hidden = !showReviewBar;
+    if (els.btnPlContinueGuided) els.btnPlContinueGuided.hidden = !offers.has("continue_guided");
+    if (els.btnPlStartIndep) els.btnPlStartIndep.hidden = !offers.has("start_independent");
+    if (els.btnPlFinishIndep) els.btnPlFinishIndep.hidden = st !== "INDEPENDENT_CHECK";
+    if (els.btnPlNextUnit) els.btnPlNextUnit.hidden = !offers.has("next_unit");
+
+    // Execute authoritative AudioDirective via generation-tokenized coordinator (§7)
+    const directive = pl.decision?.directive;
+    const coord = getTeacherAudio();
+    if (coord && directive && directive.action !== "none") {
+      coord.executeDirective(directive, {
+        onSpeechComplete: (tok) => sendPrivateLessonEvent({ event_type: "speech_complete", generation_token: tok }),
+        onDemoComplete: (tok) => sendPrivateLessonEvent({ event_type: "demo_complete", generation_token: tok }),
+      });
+    }
+  }
+
+  async function startPrivateLesson() {
+    cancelCoachTimers();
+    stopExplainSpeech();
+    stopDemo(false);
+    try {
+      const resp = await fetch("/api/teacher/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          profile_id: state.activeProfileId,
+          start_step_id: state.currentStepId,
+        }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.teacher) {
+        applyPrivateLessonState(data.teacher);
+      }
+    } catch (err) {
+      setFeedback({ tone: "error", headline: `שגיאה בהפעלת שיעור פרטי: ${String(err)}` });
+    }
+  }
+
+  async function sendPrivateLessonEvent(eventPayload) {
+    if (!state.privateLessonActive && eventPayload.event_type !== "reconnect") return;
+    try {
+      const resp = await fetch("/api/teacher/event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          profile_id: state.activeProfileId,
+          ...eventPayload,
+        }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.teacher && !data.teacher.ignored) {
+        applyPrivateLessonState(data.teacher);
+      }
+    } catch (_err) {
+      // Ignore transient local error
+    }
+  }
+
+  async function exitPrivateLessonSilently() {
+    if (!state.privateLessonActive) return;
+    const coord = getTeacherAudio();
+    if (coord) coord.cancelAll();
+    state.privateLessonActive = false;
+    state.privateLessonState = null;
+    if (els.btnPrivateLesson) {
+      els.btnPrivateLesson.setAttribute("aria-pressed", "false");
+      els.btnPrivateLessonLabel.textContent = "שיעור פרטי (Emma)";
+    }
+    if (els.privateLessonBar) els.privateLessonBar.hidden = true;
+    if (els.teacherPrompt) els.teacherPrompt.hidden = false;
+    try {
+      await fetch("/api/teacher/event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile_id: state.activeProfileId, event_type: "stop" }),
+      });
+    } catch (_err) {
+      // Ignore transient local error
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Demo Playback Orchestration (with live progress bar & completion Promise)
+  // ---------------------------------------------------------------------------
+  async function startDemo(speedOverride = null, { isHint = false, eventIndices = null, fromTeacher = false } = {}) {
+    if (!state.piece) return false;
     stopExplainSpeech();
 
-    if (state.mode === "summary") {
+    if (!fromTeacher && state.mode === "summary") {
       setMode("demo");
     }
     if (state.mode === "retention_check") {
       state.priorDemoUsedForRetention = true;
     }
-    if (state.mode === "independent_test" && !isHint) {
+    if (state.mode === "independent_test" && !isHint && !fromTeacher) {
       await notifyIndependentBlockIntervention();
     }
 
-    stopDemo();
+    stopDemo(false);
 
     if (typeof speedOverride === "number") {
       state.speed = speedOverride;
@@ -1637,8 +1905,22 @@
     }
 
     const scope = getCurrentScope();
-    const events = getScopeEvents();
-    if (!scope || !events.length) return;
+    let events = getScopeEvents();
+    let startBeat = scope ? scope.start_beat : 0;
+    let endBeat = scope ? scope.end_beat : state.piece.total_beats;
+
+    // Support PieceV1 micro-segment demo playback by canonical event_index list!
+    if (Array.isArray(eventIndices) && eventIndices.length > 0) {
+      const idxSet = new Set(eventIndices);
+      const filtered = state.piece.events.filter((ev) => idxSet.has(ev.event_index));
+      if (filtered.length > 0) {
+        events = filtered;
+        startBeat = filtered[0].onset_beats;
+        const last = filtered[filtered.length - 1];
+        endBeat = last.onset_beats + last.duration_beats;
+      }
+    }
+    if (!events.length) return false;
 
     const cmdPerfStart = performance.now();
     await ensureAudioContext();
@@ -1648,23 +1930,23 @@
     const baseCtxTime = audioCtx.currentTime + leadInSec;
     const cmdToScheduleMs = performance.now() - cmdPerfStart;
 
-    const totalScopeBeats = scope.end_beat - scope.start_beat;
+    const totalScopeBeats = Math.max(0.25, endBeat - startBeat);
     playbackStartCtxTime = baseCtxTime;
     playbackEndCtxTime = baseCtxTime + totalScopeBeats * secondsPerBeat;
     playbackSchedule = [];
     syncDriftsMs = [];
 
-    if (state.metronomeEnabled) {
+    if (state.metronomeEnabled && !fromTeacher) {
       const beatCount = Math.round(totalScopeBeats);
       for (let b = 0; b < beatCount; b += 1) {
         const beatTime = baseCtxTime + b * secondsPerBeat;
-        const isDownbeat = (Math.round(scope.start_beat) + b) % state.piece.meter[0] === 0;
+        const isDownbeat = (Math.round(startBeat) + b) % state.piece.meter[0] === 0;
         scheduleMetronomeClick(audioCtx, beatTime, isDownbeat);
       }
     }
 
     for (const ev of events) {
-      const relStartSec = (ev.onset_beats - scope.start_beat) * secondsPerBeat;
+      const relStartSec = (ev.onset_beats - startBeat) * secondsPerBeat;
       const durSec = ev.duration_beats * secondsPerBeat;
       const startCtx = baseCtxTime + relStartSec;
       const endCtx = startCtx + durSec;
@@ -1681,50 +1963,54 @@
     els.demoProgressFill.style.width = "0%";
     els.playbackStateText.textContent = `מנגן הדגמה (${Math.round(state.speed * 100)}%)`;
     updateTeacherPrompt();
-    announce(`מתחילה הדגמה: ${scope.title_he}`);
+    if (scope) announce(`מתחילה הדגמה: ${scope.title_he}`);
 
     els.syncTelemetry.textContent =
       `זמן תזמון פקודה→AudioContext: ${cmdToScheduleMs.toFixed(1)}ms (טלמטריית דפדפן בלבד; אינו מחליף בדיקת חומרה בשער 0B).`;
 
-    function tick() {
-      if (!state.isPlaying || !audioCtx) return;
-      const now = audioCtx.currentTime;
-      const totalDur = Math.max(0.05, playbackEndCtxTime - playbackStartCtxTime);
-      const pct = Math.max(0, Math.min(100, ((now - playbackStartCtxTime) / totalDur) * 100));
-      els.demoProgressFill.style.width = `${pct.toFixed(1)}%`;
+    return new Promise((resolve) => {
+      demoCompletionResolver = resolve;
 
-      if (now >= playbackEndCtxTime + 0.04) {
-        stopDemo(true);
-        return;
-      }
+      function tick() {
+        if (!state.isPlaying || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const totalDur = Math.max(0.05, playbackEndCtxTime - playbackStartCtxTime);
+        const pct = Math.max(0, Math.min(100, ((now - playbackStartCtxTime) / totalDur) * 100));
+        els.demoProgressFill.style.width = `${pct.toFixed(1)}%`;
 
-      let currentItem = null;
-      for (const item of playbackSchedule) {
-        if (now >= item.startCtx && now < item.endCtx) {
-          currentItem = item;
-          break;
+        if (now >= playbackEndCtxTime + 0.04) {
+          stopDemo(true);
+          return;
         }
-      }
 
-      if (currentItem) {
-        if (!currentItem.loggedSync) {
-          currentItem.loggedSync = true;
-          syncDriftsMs.push(Math.max(0, (now - currentItem.startCtx) * 1000));
-        }
-        const ev = currentItem.ev;
-        if (state.activeEventIndex !== ev.event_index) {
-          const beatInBar = (ev.onset_beats % state.piece.meter[0]) + 1;
-          const barText = `תיבה ${ev.bar_index + 1}, פעמה ${beatInBar}`;
-          if (ev.kind === "note") {
-            setActiveVisual(ev.event_index, ev.pitch, `${ev.hebrew_name_with_octave} (${ev.spelling})`, barText, ev.fingering || null);
-          } else {
-            setActiveVisual(ev.event_index, null, "הפסקה", barText, null);
+        let currentItem = null;
+        for (const item of playbackSchedule) {
+          if (now >= item.startCtx && now < item.endCtx) {
+            currentItem = item;
+            break;
           }
         }
+
+        if (currentItem) {
+          if (!currentItem.loggedSync) {
+            currentItem.loggedSync = true;
+            syncDriftsMs.push(Math.max(0, (now - currentItem.startCtx) * 1000));
+          }
+          const ev = currentItem.ev;
+          if (state.activeEventIndex !== ev.event_index) {
+            const beatInBar = (ev.onset_beats % state.piece.meter[0]) + 1;
+            const barText = `תיבה ${ev.bar_index + 1}, פעמה ${beatInBar}`;
+            if (ev.kind === "note") {
+              setActiveVisual(ev.event_index, ev.pitch, `${ev.hebrew_name_with_octave} (${ev.spelling})`, barText, ev.fingering || null);
+            } else {
+              setActiveVisual(ev.event_index, null, "הפסקה", barText, null);
+            }
+          }
+        }
+        playbackRafId = window.requestAnimationFrame(tick);
       }
       playbackRafId = window.requestAnimationFrame(tick);
-    }
-    playbackRafId = window.requestAnimationFrame(tick);
+    });
   }
 
   function stopDemo(finishedNaturally = false) {
@@ -1735,6 +2021,9 @@
     releaseAllAudioNodes();
     const wasPlaying = state.isPlaying;
     state.isPlaying = false;
+    const pendingResolve = demoCompletionResolver;
+    demoCompletionResolver = null;
+
     els.btnPlayLabel.textContent = "נגן הדגמה";
     const playIcon = els.btnPlayToggle.querySelector(".btn-icon");
     if (playIcon) playIcon.textContent = "▶";
@@ -1753,13 +2042,16 @@
           `דגימות סנכרון חזותי (${sorted.length} אירועים, שעון דפדפן בלבד): חציון ${median.toFixed(1)}ms, מקסימום ${max.toFixed(1)}ms.`;
       }
       updateTeacherPrompt();
-      // Restore wait-for-note marker cleanly if demo was triggered as a hint
-      if (state.mode === "wait_for_note" && state.practiceActive) {
+      if (!state.privateLessonActive && state.mode === "wait_for_note" && state.practiceActive) {
         const scopeNotes = getScopeNotes();
         const target = scopeNotes[state.waitCursor];
         if (target) updateStaffMarker(target.event_index);
       }
       announce(finishedNaturally ? "ההדגמה הסתיימה" : "ההדגמה נעצרה");
+    }
+
+    if (typeof pendingResolve === "function") {
+      pendingResolve(Boolean(finishedNaturally));
     }
   }
 
@@ -1830,7 +2122,7 @@
         setFeedback({
           tone: "neutral",
           headline: `מוכן לנגינה — נגן את ${first.hebrew_name} (${first.spelling}) באורגן או במקלדת.`,
-          action: "ללא לחץ זמן. נדרשים 90% ומעלה למעבר אוטומטי לשלב הבא (או לחץ ״דלג״).",
+          action: "ללא לחץ זמן — לומדים תו אחרי תו. ההשלמה נמדדת בנפרד מהמבחן העצמאי.",
         });
       }
       if (announceCoach) {
@@ -1977,6 +2269,23 @@
       return;
     }
     if (state.isPlaying) return;
+
+    // Route live organ / virtual key presses directly to authoritative Private Lesson engine!
+    if (state.privateLessonActive) {
+      if (ev.simulated) {
+        ensureAudioContext().then(() => {
+          scheduleOrganNote(audioCtx, ev.pitch, audioCtx.currentTime + 0.005, 0.28, 0.22);
+        });
+      }
+      highlightKeyboardPitch(ev.pitch, state.hintKeyPitch);
+      sendPrivateLessonEvent({
+        event_type: "note_on",
+        pitch: ev.pitch,
+        velocity: ev.velocity ?? null,
+        duration_s: ev.duration_s ?? null,
+      });
+      return;
+    }
 
     // If user starts playing the real organ while viewing Summary, return immediately to play view!
     if (state.mode === "summary" && !ev.simulated) {
@@ -2171,6 +2480,12 @@
   function handleMidAttemptDisconnect(reason) {
     state.activeHeldPitches.clear();
     highlightKeyboardPitch(null, null);
+    if (state.privateLessonActive) {
+      const coord = getTeacherAudio();
+      if (coord) coord.cancelAll();
+      sendPrivateLessonEvent({ event_type: "disconnect", reason });
+      return;
+    }
     if (!state.practiceActive) return;
 
     state.disconnectedMidAttempt = true;
@@ -2402,60 +2717,16 @@
       });
       els.playbackStateText.textContent = "בדיקת הניסיון הושלמה";
 
-      // Guided Learning Mode (wait_for_note): 90% Mastery Gate with Voice Coach!
-      // Below 90% -> announce & return automatically to start of step; >= 90% -> announce & advance automatically!
+      // §8: Guided wait_for_note NEVER forces a hard 90% restart!
+      // A corrected note is completion evidence, separated from independent mastery (M/(N+I)).
       if (attemptMode === "wait_for_note" && ev.scored && ev.alignment) {
-        const pct = ev.alignment.accuracy_percent;
-        const passed90 = Boolean(ev.alignment.meets_90_percent);
-        const steps = state.lessonBundle?.steps || [];
-        const curIdx = steps.findIndex((s) => s.step_id === state.currentStepId);
-        const hasNextStep = curIdx >= 0 && curIdx + 1 < steps.length;
-        const scopeNotes = getScopeNotes();
-        const firstNote = scopeNotes[0];
-
-        if (!passed90) {
-          setFeedback({
-            tone: "warning",
-            headline: `הציון שלך היה ${pct}% (נדרשים 90% ומעלה) — חוזרים לתחילת השלב לניסיון נוסף.`,
-            action: "מתאפס לתו הראשון בעוד רגע… או לחץ ״דלג ⏭״ כדי לעבור שלב.",
-          });
-          const startCue = firstNote
-            ? ` Start again with ${firstNote.spelling}${firstNote.fingering ? `, finger ${firstNote.fingering}` : ""}.`
-            : "";
-          speakCoachEnglish(
-            `You scored ${pct} percent. We need at least 90 percent to move on, so let's restart this step from the beginning.${startCue}`
-          );
-          cancelCoachTimers();
-          coachAutoTimer = window.setTimeout(() => {
-            if (state.mode === "wait_for_note" && myEvalSeq === attemptEvalSeq) {
-              startPracticeAttempt({ preserveFeedback: true, announceCoach: false });
-            }
-          }, 1800);
-          announce(`ציון ${pct} אחוז. חוזרים לתחילת השלב.`);
-          return;
-        }
-
-        // Passed >= 90% in Guided Learning!
-        if (hasNextStep) {
-          const nextStep = steps[curIdx + 1];
-          setFeedback({
-            tone: "success",
-            headline: `✓ מצוין! עברת ב־${pct}% — עוברים אוטומטית לשלב ${curIdx + 2}!`,
-            action: `ממשיכים אל ${nextStep.title_he}…`,
-          });
-          speakCoachEnglish(`Great job! You scored ${pct} percent and passed Step ${curIdx + 1}. Moving on to Step ${curIdx + 2}.`);
-          cancelCoachTimers();
-          coachAutoTimer = window.setTimeout(() => {
-            if (state.mode === "wait_for_note" && myEvalSeq === attemptEvalSeq) {
-              selectLessonStep(nextStep.step_id, { persist: true, fromGuidedCoach: true });
-            }
-          }, 1900);
-          announce(`עברת בציון ${pct} אחוז. עובר לשלב הבא.`);
-          return;
-        }
-
-        // Final step passed >= 90%!
-        speakCoachEnglish(`Congratulations! You scored ${pct} percent and completed the entire first lesson!`);
+        const nTotal = getScopeNotes().length;
+        const firstPassCorrect = Math.max(0, nTotal - state.waitWrongCount);
+        const firstPassPct = nTotal > 0 ? Number(((firstPassCorrect / nTotal) * 100).toFixed(1)) : 0;
+        els.metricAccuracy.textContent = `הושלם 100% · פעם 1: ${firstPassPct}%`;
+        state.lastSummary.accuracyText = `השלמה 100% (${nTotal}/${nTotal}) · פעם ראשונה ${firstPassPct}% (${firstPassCorrect}/${nTotal})`;
+        state.lastSummary.statusLabel = firstPassPct >= 100 ? "✓ הושלם נקי במודרך" : "✓ הושלם במודרך";
+        state.lastSummary.tone = "success";
       }
 
       setMode("summary", { preserveSummary: true });
@@ -2526,6 +2797,9 @@
       const data = await resp.json();
       if (resp.ok && data.status) {
         updateMidiStatusUI(data.status);
+        if (state.privateLessonState?.state === "DISCONNECTED") {
+          sendPrivateLessonEvent({ event_type: "reconnect" });
+        }
         announce(`חובר להתקן ${data.status.device_name}`);
         return true;
       }
@@ -3021,10 +3295,55 @@
     });
 
     // Mode, MIDI & Practice wiring
+    if (els.btnPrivateLesson) {
+      els.btnPrivateLesson.addEventListener("click", () => {
+        if (state.privateLessonActive) {
+          sendPrivateLessonEvent({ event_type: "stop" });
+        } else {
+          startPrivateLesson();
+        }
+      });
+    }
+    if (els.btnPlRepeat) els.btnPlRepeat.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "repeat_demo" }));
+    if (els.btnPlSlower) els.btnPlSlower.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "slower_demo" }));
+    if (els.btnPlPause) {
+      els.btnPlPause.addEventListener("click", () => {
+        const isPaused = state.privateLessonState?.state === "PAUSED";
+        sendPrivateLessonEvent({ event_type: isPaused ? "resume" : "pause" });
+      });
+    }
+    if (els.btnPlSkip) els.btnPlSkip.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "skip" }));
+    if (els.btnPlStop) els.btnPlStop.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "stop" }));
+    if (els.btnPlContinueGuided) {
+      els.btnPlContinueGuided.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "continue_guided" }));
+    }
+    if (els.btnPlStartIndep) {
+      els.btnPlStartIndep.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "start_independent" }));
+    }
+    if (els.btnPlFinishIndep) {
+      els.btnPlFinishIndep.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "finish_independent" }));
+    }
+    if (els.btnPlNextUnit) {
+      els.btnPlNextUnit.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "next_unit" }));
+    }
+
+    // Hesitation check (1s poll; fires ONLY when Private Lesson is waiting for learner input & audio is idle!)
+    if (hesitationIntervalId) window.clearInterval(hesitationIntervalId);
+    hesitationIntervalId = window.setInterval(() => {
+      if (!state.privateLessonActive || !state.privateLessonState) return;
+      const st = state.privateLessonState.state;
+      const coord = getTeacherAudio();
+      if (coord && coord.isBusy) return;
+      if (st === "READY" || st === "GUIDED_PLAY" || st === "TARGETED_PRACTICE") {
+        sendPrivateLessonEvent({ event_type: "hesitation_tick" });
+      }
+    }, 1000);
+
     document.querySelectorAll(".mode-btn").forEach((btn) => {
-      btn.addEventListener("click", () =>
-        setMode(btn.dataset.mode, { preserveSummary: btn.dataset.mode === "summary", fromUserClick: true })
-      );
+      btn.addEventListener("click", () => {
+        exitPrivateLessonSilently();
+        setMode(btn.dataset.mode, { preserveSummary: btn.dataset.mode === "summary", fromUserClick: true });
+      });
     });
 
     els.btnMidiRefresh.addEventListener("click", () => refreshMidiDevices({ autoConnect: false }));

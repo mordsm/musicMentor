@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from math import isfinite
 from typing import Any
 
@@ -49,6 +50,88 @@ def slice_piece_events(
         and ev.onset_beats + ev.duration_beats <= target.end_beat + _BEAT_EPSILON
     )
     return sliced, target.start_beat, target.end_beat
+
+
+@dataclass(frozen=True)
+class SegmentRef:
+    """Stable reference to a full phrase or a note-index subsegment inside a PieceV1.
+
+    Never duplicates note arrays; always resolves live against the canonical PieceV1.
+    `start_note_index` / `end_note_index` are 0-based [start, end) note indices within the phrase.
+    """
+
+    piece_id: str
+    piece_revision: int
+    phrase_id: str | None = None
+    start_note_index: int | None = None
+    end_note_index: int | None = None
+    step_id: str | None = None
+    label: str | None = None
+
+    @property
+    def segment_id(self) -> str:
+        phrase_part = self.phrase_id or "full"
+        if self.start_note_index is not None or self.end_note_index is not None:
+            s = self.start_note_index if self.start_note_index is not None else 0
+            e = self.end_note_index if self.end_note_index is not None else "end"
+            return f"{self.piece_id}@v{self.piece_revision}:{phrase_part}[{s}:{e}]"
+        return f"{self.piece_id}@v{self.piece_revision}:{phrase_part}"
+
+    @property
+    def is_targeted_subsegment(self) -> bool:
+        return self.start_note_index is not None or self.end_note_index is not None
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "segment_id": self.segment_id,
+            "piece_id": self.piece_id,
+            "piece_revision": self.piece_revision,
+            "phrase_id": self.phrase_id,
+            "start_note_index": self.start_note_index,
+            "end_note_index": self.end_note_index,
+            "step_id": self.step_id,
+            "label": self.label,
+            "is_targeted_subsegment": self.is_targeted_subsegment,
+        }
+
+
+def slice_segment_notes(
+    piece: PieceV1,
+    segment: SegmentRef,
+) -> tuple[tuple[tuple[int, NoteContentEvent], ...], float, float]:
+    """Resolve a SegmentRef against canonical PieceV1 -> ((event_index, NoteContentEvent), ...), start_beat, end_beat."""
+    if segment.piece_id != piece.id:
+        raise ValueError(f"SegmentRef piece_id {segment.piece_id!r} does not match PieceV1 {piece.id!r}")
+    if segment.piece_revision != piece.revision:
+        raise ValueError(
+            f"SegmentRef piece_revision {segment.piece_revision} does not match PieceV1 revision {piece.revision}"
+        )
+
+    events, phrase_start_beat, phrase_end_beat = slice_piece_events(piece, segment.phrase_id)
+    # Locate exact canonical event_index in piece.events for each note in phrase
+    indexed_notes: list[tuple[int, NoteContentEvent]] = []
+    for event_index, ev in enumerate(piece.events):
+        if not isinstance(ev, NoteContentEvent):
+            continue
+        if (
+            ev.onset_beats >= phrase_start_beat - _BEAT_EPSILON
+            and ev.onset_beats + ev.duration_beats <= phrase_end_beat + _BEAT_EPSILON
+        ):
+            indexed_notes.append((event_index, ev))
+
+    if not indexed_notes:
+        return (), phrase_start_beat, phrase_end_beat
+
+    start_i = 0 if segment.start_note_index is None else max(0, int(segment.start_note_index))
+    end_i = len(indexed_notes) if segment.end_note_index is None else min(len(indexed_notes), int(segment.end_note_index))
+    if start_i >= end_i:
+        raise ValueError(
+            f"Invalid SegmentRef note slice [{start_i}:{end_i}] for {len(indexed_notes)} notes in {segment.segment_id}"
+        )
+    sub = tuple(indexed_notes[start_i:end_i])
+    sub_start = sub[0][1].onset_beats
+    sub_end = sub[-1][1].onset_beats + sub[-1][1].duration_beats
+    return sub, sub_start, sub_end
 
 
 def piece_to_melody(

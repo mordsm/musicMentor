@@ -1,0 +1,195 @@
+/**
+ * Generation-tokenized Audio & Speech Coordinator for MusicMentor Private Lesson (§7).
+ *
+ * Guarantees:
+ * - Zero overlapping teacher speech and demonstration playback.
+ * - Uses actual SpeechSynthesisUtterance onend/onerror callbacks + bounded watchdogs (T08).
+ * - Immediate cancellation of speech, timers, and demo audio on pause/stop/disconnect/skip (T09).
+ * - Rejects all stale callbacks via generation tokens (T07).
+ * - Graceful caption-only fallback when SpeechSynthesis is unavailable or muted (T15).
+ */
+(() => {
+  "use strict";
+
+  class TeacherAudioCoordinator {
+    constructor({ createUtterance, isVoiceEnabled, runDemo, stopDemo }) {
+      this._createUtterance = createUtterance;
+      this._isVoiceEnabled = isVoiceEnabled;
+      this._runDemo = runDemo;
+      this._stopDemo = stopDemo;
+      this._activeToken = 0;
+      this._watchdogTimer = null;
+      this._captionTimer = null;
+      this._isSpeaking = false;
+      this._isDemonstrating = false;
+    }
+
+    get isBusy() {
+      return this._isSpeaking || this._isDemonstrating;
+    }
+
+    get isSpeaking() {
+      return this._isSpeaking;
+    }
+
+    get isDemonstrating() {
+      return this._isDemonstrating;
+    }
+
+    _clearTimers() {
+      if (this._watchdogTimer !== null) {
+        window.clearTimeout(this._watchdogTimer);
+        this._watchdogTimer = null;
+      }
+      if (this._captionTimer !== null) {
+        window.clearTimeout(this._captionTimer);
+        this._captionTimer = null;
+      }
+    }
+
+    cancelAll(nextToken = null) {
+      if (typeof nextToken === "number" && nextToken > this._activeToken) {
+        this._activeToken = nextToken;
+      } else {
+        this._activeToken += 1;
+      }
+      this._clearTimers();
+      this._isSpeaking = false;
+      this._isDemonstrating = false;
+      if ("speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch (_err) {
+          // Ignore
+        }
+      }
+      if (typeof this._stopDemo === "function") {
+        this._stopDemo();
+      }
+    }
+
+    speak(text, token) {
+      return new Promise((resolve) => {
+        if (!text || token !== this._activeToken) {
+          resolve({ completed: false, reason: "stale_or_empty" });
+          return;
+        }
+
+        const canSpeak = Boolean(
+          this._isVoiceEnabled() &&
+            "speechSynthesis" in window &&
+            typeof window.SpeechSynthesisUtterance === "function"
+        );
+
+        if (!canSpeak) {
+          // Caption-only fallback: brief readable beat, cleanly cancelable
+          this._isSpeaking = true;
+          this._captionTimer = window.setTimeout(() => {
+            this._captionTimer = null;
+            this._isSpeaking = false;
+            resolve({ completed: token === this._activeToken, reason: "caption_fallback" });
+          }, 850);
+          return;
+        }
+
+        let settled = false;
+        const finish = (reason) => {
+          if (settled) return;
+          settled = true;
+          this._clearTimers();
+          this._isSpeaking = false;
+          resolve({ completed: token === this._activeToken, reason });
+        };
+
+        try {
+          window.speechSynthesis.cancel();
+          const utt = this._createUtterance(text);
+          utt.onend = () => finish("onend");
+          utt.onerror = () => finish("onerror");
+          this._isSpeaking = true;
+
+          // Bounded watchdog in case browser drops onend callback (T08)
+          const watchdogMs = Math.min(14000, Math.max(2800, text.length * 95 + 1800));
+          this._watchdogTimer = window.setTimeout(() => {
+            try {
+              window.speechSynthesis.cancel();
+            } catch (_err) {
+              // Ignore
+            }
+            finish("watchdog_timeout");
+          }, watchdogMs);
+
+          window.speechSynthesis.speak(utt);
+        } catch (_err) {
+          finish("speech_exception");
+        }
+      });
+    }
+
+    async executeDirective(directive, { onSpeechComplete, onDemoComplete } = {}) {
+      if (!directive || !directive.action || directive.action === "none") return;
+
+      const token = Number(directive.generation_token || 0);
+      if (token < this._activeToken) return;
+
+      if (directive.action === "cancel_all") {
+        this.cancelAll(token);
+        return;
+      }
+
+      // Cancel any prior speech/demo before executing the new authoritative directive
+      this.cancelAll(token);
+      this._activeToken = token;
+
+      if (directive.action === "speak") {
+        const res = await this.speak(directive.speech_text, token);
+        if (token === this._activeToken && res.completed && typeof onSpeechComplete === "function") {
+          onSpeechComplete(token);
+        }
+        return;
+      }
+
+      if (directive.action === "demo") {
+        if (token !== this._activeToken) return;
+        this._isDemonstrating = true;
+        try {
+          const finished = await this._runDemo({
+            tempoScale: directive.demo_tempo_scale || 1.0,
+            eventIndices: directive.demo_event_indices || [],
+            token,
+          });
+          this._isDemonstrating = false;
+          if (token === this._activeToken && finished && typeof onDemoComplete === "function") {
+            onDemoComplete(token);
+          }
+        } catch (_err) {
+          this._isDemonstrating = false;
+        }
+        return;
+      }
+
+      if (directive.action === "speak_then_demo") {
+        // Strict sequential handoff: speak completes BEFORE demo begins!
+        const res = await this.speak(directive.speech_text, token);
+        if (token !== this._activeToken || !res.completed) return;
+
+        this._isDemonstrating = true;
+        try {
+          const finished = await this._runDemo({
+            tempoScale: directive.demo_tempo_scale || 1.0,
+            eventIndices: directive.demo_event_indices || [],
+            token,
+          });
+          this._isDemonstrating = false;
+          if (token === this._activeToken && finished && typeof onDemoComplete === "function") {
+            onDemoComplete(token);
+          }
+        } catch (_err) {
+          this._isDemonstrating = false;
+        }
+      }
+    }
+  }
+
+  window.TeacherAudioCoordinator = TeacherAudioCoordinator;
+})();

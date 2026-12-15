@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.content.projections import duration_beats_to_vexflow, piece_to_melody, piece_to_ui_payload, slice_piece_events
+from app.content.projections import (
+    SegmentRef,
+    duration_beats_to_vexflow,
+    piece_to_melody,
+    piece_to_ui_payload,
+    slice_piece_events,
+    slice_segment_notes,
+)
 from app.content.schema import (
     ContentEvent,
     ContentValidationError,
@@ -43,6 +50,7 @@ __all__ = [
     "PhraseBoundary",
     "PieceV1",
     "RestContentEvent",
+    "SegmentRef",
     "duration_beats_to_vexflow",
     "hebrew_name_from_spelling",
     "list_content_pieces",
@@ -53,6 +61,7 @@ __all__ = [
     "piece_to_melody",
     "piece_to_ui_payload",
     "slice_piece_events",
+    "slice_segment_notes",
     "spelling_to_vexflow",
     "validate_piece_payload",
 ]

@@ -557,6 +557,23 @@ body {
   background: var(--primary-hover);
 }
 
+.btn-private-lesson {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  color: #ffffff;
+  border-color: #6366f1;
+  box-shadow: 0 2px 12px rgba(79, 70, 229, 0.35);
+}
+
+.btn-private-lesson:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.btn-private-lesson[aria-pressed="true"] {
+  background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
+  border-color: #34d399;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.4);
+}
+
 .btn-surface {
   background: var(--surface);
   color: var(--text);
@@ -679,6 +696,152 @@ body {
 :root[data-high-contrast="true"] .stage-notation-card {
   background: #0a0a0a;
   backdrop-filter: none;
+}
+
+/* Private Lesson Emma Turn & Caption Bar */
+.private-lesson-bar {
+  background: rgba(15, 23, 42, 0.88);
+  border: 1.5px solid rgba(99, 102, 241, 0.55);
+  border-radius: 10px;
+  padding: 7px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+:root[data-theme="light"] .private-lesson-bar {
+  background: #eef2ff;
+  border-color: #818cf8;
+}
+
+:root[data-high-contrast="true"] .private-lesson-bar {
+  background: #000000;
+  border: 2px solid #ffffff;
+}
+
+.pl-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.pl-identity,
+.pl-controls,
+.pl-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pl-teacher-badge {
+  font-weight: 800;
+  font-size: 0.86rem;
+  color: var(--text);
+}
+
+.pl-turn-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  background: var(--primary-soft);
+  color: var(--badge-text);
+  border: 1px solid rgba(59, 130, 246, 0.45);
+}
+
+.pl-turn-pill[data-state="GUIDED_PLAY"],
+.pl-turn-pill[data-state="TARGETED_PRACTICE"],
+.pl-turn-pill[data-state="READY"] {
+  background: var(--success-bg);
+  color: var(--success);
+  border-color: var(--success-border);
+}
+
+.pl-turn-pill[data-state="DEMONSTRATE"] {
+  background: rgba(99, 102, 241, 0.2);
+  color: #a5b4fc;
+  border-color: rgba(129, 140, 248, 0.5);
+}
+
+.pl-turn-pill[data-state="PAUSED"],
+.pl-turn-pill[data-state="DISCONNECTED"] {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-color: var(--warn-border);
+}
+
+.pl-hint-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--surface-elevated);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.pl-mini-btn {
+  min-block-size: 28px;
+  padding: 2px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pl-mini-btn:hover {
+  border-color: var(--primary-hover);
+}
+
+.pl-mini-danger {
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+}
+
+:root[data-theme="light"] .pl-mini-danger {
+  color: #b91c1c;
+}
+
+.pl-caption-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.pl-caption {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.pl-action-btn {
+  min-block-size: 30px;
+  padding: 3px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pl-action-primary {
+  background: var(--primary);
+  color: var(--primary-text);
+  border-color: var(--primary);
 }
 
 /* Teacher Prompt */

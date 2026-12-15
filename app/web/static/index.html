@@ -131,6 +131,18 @@
       <div class="action-controls">
         <button
           type="button"
+          id="btn-private-lesson"
+          class="btn-studio btn-private-lesson"
+          aria-pressed="false"
+          data-explain-title="Start or Continue Private Lesson with Emma"
+          data-explain="Starts a guided private keyboard lesson led by Emma, your English-speaking teacher. Emma introduces each musical goal, demonstrates it at a calm pace, hands off when ready, isolates tricky transitions, fades hints as you improve, and lets you test independently."
+        >
+          <span aria-hidden="true">🎹</span>
+          <span id="btn-private-lesson-label">שיעור פרטי (Emma)</span>
+        </button>
+
+        <button
+          type="button"
           id="btn-play-toggle"
           class="btn-studio btn-primary"
           data-explain-title="Play Demo"
@@ -371,6 +383,33 @@
       <div id="stage-play-view" class="stage-play-view">
         <!-- Unified Staff + Prompt + Feedback Card -->
         <div class="stage-notation-card">
+          <!-- Private Lesson Teacher Turn & Caption Bar (visible only in Private Lesson) -->
+          <div id="private-lesson-bar" class="private-lesson-bar" hidden dir="ltr" aria-live="polite">
+            <div class="pl-top-row">
+              <div class="pl-identity">
+                <span class="pl-teacher-badge" id="pl-teacher-name">🎹 Emma</span>
+                <span class="pl-turn-pill" id="pl-turn-pill" data-state="READY">Your Turn</span>
+                <span class="pl-hint-pill" id="pl-hint-pill" title="Current visual hint level">Hints: H3</span>
+              </div>
+              <div class="pl-controls">
+                <button type="button" id="btn-pl-repeat" class="pl-mini-btn" title="Repeat demonstration">↻ Repeat</button>
+                <button type="button" id="btn-pl-slower" class="pl-mini-btn" title="Play demonstration slower">🐢 Slower</button>
+                <button type="button" id="btn-pl-pause" class="pl-mini-btn" title="Pause or resume lesson">⏸ Pause</button>
+                <button type="button" id="btn-pl-skip" class="pl-mini-btn" title="Skip this unit (marked unverified)">⏭ Skip</button>
+                <button type="button" id="btn-pl-stop" class="pl-mini-btn pl-mini-danger" title="End private lesson and summarize">■ Stop</button>
+              </div>
+            </div>
+            <div class="pl-caption-row">
+              <p id="pl-caption" class="pl-caption">Hi. I'm Emma. Let's learn a short melody together.</p>
+              <div id="pl-review-actions" class="pl-review-actions" hidden>
+                <button type="button" id="btn-pl-continue-guided" class="pl-action-btn">Practice Again</button>
+                <button type="button" id="btn-pl-start-indep" class="pl-action-btn pl-action-primary">Independent Check</button>
+                <button type="button" id="btn-pl-finish-indep" class="pl-action-btn pl-action-primary" hidden>Finish Check</button>
+                <button type="button" id="btn-pl-next-unit" class="pl-action-btn">Next Phrase →</button>
+              </div>
+            </div>
+          </div>
+
           <div
             class="teacher-prompt"
             id="teacher-prompt"
@@ -865,6 +904,7 @@
   </dialog>
 
   <script src="/static/vendor/vexflow.js"></script>
+  <script src="/static/teacher_audio.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
