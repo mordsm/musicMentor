@@ -14,7 +14,12 @@
   <header class="app-topbar">
     <div class="topbar-inner">
       <div class="topbar-start">
-        <h1 class="brand-title"><span aria-hidden="true">♫</span> Music Mentor</h1>
+        <h1
+          class="brand-title"
+          data-explain-title="Music Mentor"
+          data-explain="Your interactive organ and keyboard tutor. Everything on this screen is arranged so you can see the sheet music, virtual keyboard, live instruction, and feedback at once without scrolling."
+        ><span aria-hidden="true">♫</span> Music Mentor</h1>
+
         <button
           type="button"
           id="btn-open-profile"
@@ -23,11 +28,21 @@
           aria-expanded="false"
           aria-controls="profile-drawer"
           title="פרופיל לומד והחלפת משתמש"
+          data-explain-title="Learner Profile"
+          data-explain="Opens the learner profile drawer. You can switch between two completely separate learner profiles, rename your profile, view your mastered notes and lesson progress, export your data to JSON, or reset only this profile."
         >
           <span aria-hidden="true">👤</span>
           <span id="topbar-profile-name">לומד 1</span>
         </button>
-        <button type="button" id="btn-timer-toggle" class="topbar-timer-btn" title="לחץ להשהייה או המשך (מומלץ 10–20 דקות)">
+
+        <button
+          type="button"
+          id="btn-timer-toggle"
+          class="topbar-timer-btn"
+          title="לחץ להשהייה או המשך (מומלץ 10–20 דקות)"
+          data-explain-title="Daily Practice Timer"
+          data-explain="Tracks how long you have been practicing today. Short focused sessions of 10 to 20 minutes work best. Click the timer at any time to pause or resume it."
+        >
           <span id="session-timer-text" dir="ltr">00:00</span>
           <span>דקות אימון</span>
         </button>
@@ -40,7 +55,22 @@
           class="topbar-retention-btn"
           hidden
           title="מומלצת בדיקת שימור קצרה (80% ומעלה ללא רמזים)"
+          data-explain-title="Next-Day Retention Check"
+          data-explain="You returned on a new practice day. Click here to run a quick retention check without hints or a prior demo to confirm you still remember what you learned."
         >🔔 בדיקת שימור</button>
+
+        <button
+          type="button"
+          id="btn-explain-mode"
+          class="topbar-explain-btn"
+          aria-pressed="false"
+          title="מצב הסבר באנגלית — עמוד על כל כפתור או אזור כדי לשמוע ולקרוא הסבר"
+          data-explain-title="Interactive Guide Mode (English)"
+          data-explain="Guide Mode is currently active. Hover over any button, panel, staff, or keyboard area to see and hear a clear explanation in natural English. Click this button again or press Escape to turn Guide Mode off."
+        >
+          <span aria-hidden="true">❓</span>
+          <span>הסבר</span>
+        </button>
 
         <button
           type="button"
@@ -49,6 +79,8 @@
           data-connected="false"
           data-error="false"
           title="לחץ לפתיחת הגדרות חיבור MIDI"
+          data-explain-title="MIDI Organ Connection Status"
+          data-explain="Shows whether your physical USB MIDI organ is connected and listening. When green, every key you press on your real keyboard appears live on screen. Click this badge to open MIDI device settings."
         >● אין אורגן מחובר</button>
 
         <button
@@ -60,6 +92,8 @@
           aria-expanded="false"
           aria-controls="settings-drawer"
           title="הגדרות MIDI, תצוגה ונגישות"
+          data-explain-title="Settings Drawer"
+          data-explain="Opens the settings panel where you can choose your MIDI organ and channel, run MIDI simulations without hardware, switch between dark and light themes, toggle Hebrew note labels and finger numbers, zoom the staff up to 200 percent, or enable high contrast."
         >⚙</button>
       </div>
     </div>
@@ -69,15 +103,25 @@
   <main id="main-content" tabindex="-1" class="lesson-workspace">
     <div id="status-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- Row 1: Compact Lesson Progress Card (Piece, Step X/8, Sleek 8-Segment Bar, Phrase) -->
-    <section class="lesson-progress-card" aria-label="התקדמות בשיעור">
+    <!-- Row 1: Compact Lesson Progress Card (Piece, Step X/8, Clear Numbered 8-Step Bar, Phrase) -->
+    <section
+      class="lesson-progress-card"
+      aria-label="התקדמות בשיעור"
+      data-explain-title="Lesson Progress Bar"
+      data-explain="Shows your current piece and your place in the 8-step graded lesson ladder. Green segments are steps you have mastered, the blue segment is your active step, and clicking any numbered segment jumps directly to that step."
+    >
       <div class="lesson-progress-top">
         <div class="lesson-title-group">
           <span id="step-counter-text" class="step-counter-label">שלב 1 מתוך 8</span>
           <span class="dot-sep" aria-hidden="true">·</span>
           <strong id="piece-subtitle" class="piece-title-compact">למרי הייתה כבשה קטנה</strong>
         </div>
-        <span id="active-phrase-chip" class="active-phrase-label">כל הקטע</span>
+        <span
+          id="active-phrase-chip"
+          class="active-phrase-label"
+          data-explain-title="Active Phrase"
+          data-explain="Shows which musical phrase or measure range is currently loaded on the staff for demonstration and practice."
+        >כל הקטע</span>
       </div>
       <div id="lesson-steps-bar" class="lesson-progress-track" role="group" aria-label="שלבי השיעור הראשון (8 שלבים)"></div>
     </section>
@@ -85,20 +129,60 @@
     <!-- Row 2: Mode Tabs & Contextual Actions -->
     <section class="mode-action-strip" aria-label="מצב עבודה ופעולות">
       <div class="action-controls">
-        <button type="button" id="btn-play-toggle" class="btn-studio btn-primary">
+        <button
+          type="button"
+          id="btn-play-toggle"
+          class="btn-studio btn-primary"
+          data-explain-title="Play Demo"
+          data-explain="Plays the active phrase aloud with synchronized highlights on both the musical staff and the virtual keyboard so you can hear the melody and see the suggested fingering before playing."
+        >
           <span class="btn-icon" aria-hidden="true">▶</span>
           <span id="btn-play-label">נגן הדגמה</span>
         </button>
 
         <div id="practice-action-row" class="practice-inline-actions" hidden>
-          <button type="button" id="btn-practice-start" class="btn-studio btn-surface">התחל תרגול</button>
-          <button type="button" id="btn-practice-finish" class="btn-studio btn-primary" disabled>סיים ובדוק</button>
-          <button type="button" id="btn-practice-reset" class="btn-studio btn-ghost">אפס</button>
+          <button
+            type="button"
+            id="btn-practice-start"
+            class="btn-studio btn-surface"
+            data-explain-title="Start or Restart Practice"
+            data-explain="Starts a fresh practice or test attempt on the active phrase. In Learning mode, listening begins automatically; click this button any time you want to restart from the first note."
+          >התחל תרגול</button>
+
+          <button
+            type="button"
+            id="btn-practice-finish"
+            class="btn-studio btn-primary"
+            disabled
+            data-explain-title="Finish and Evaluate"
+            data-explain="Ends your current attempt, evaluates every note you played against the score, and opens the Summary screen with your accuracy score and teacher recommendation."
+          >סיים ובדוק</button>
+
+          <button
+            type="button"
+            id="btn-practice-reset"
+            class="btn-studio btn-ghost"
+            data-explain-title="Reset Attempt"
+            data-explain="Clears the notes played so far in this attempt and resets the cursor back to note one without affecting your saved history."
+          >אפס</button>
         </div>
 
-        <button type="button" id="btn-play-slow" class="btn-studio btn-surface">הדגמה איטית</button>
+        <button
+          type="button"
+          id="btn-play-slow"
+          class="btn-studio btn-surface"
+          data-explain-title="Slow Demo (60% Speed)"
+          data-explain="Plays the active phrase at 60 percent speed so you can closely follow tricky transitions and finger movements."
+        >הדגמה איטית</button>
 
-        <button type="button" id="btn-stop" class="btn-studio btn-danger" disabled>
+        <button
+          type="button"
+          id="btn-stop"
+          class="btn-studio btn-danger"
+          disabled
+          data-explain-title="Stop Playback"
+          data-explain="Immediately stops the demo playback and releases all sound. You can also press the Escape key at any time."
+        >
           <span aria-hidden="true">■</span>
           <span>עצור</span>
         </button>
@@ -113,12 +197,19 @@
             aria-haspopup="menu"
             aria-expanded="false"
             title="מהירות, מטרונום ומקטעים"
+            data-explain-title="More Playback & Phrase Options"
+            data-explain="Opens extra controls to adjust the tempo speed from 50 to 115 percent, turn the metronome click on or off, or jump between musical phrases."
           >•••</button>
 
           <div id="more-options-popover" class="app-popover app-popover-wide" popover="auto" aria-label="אפשרויות קצב ומקטעים">
             <div class="popover-section">
               <label for="speed-select" class="popover-label">מהירות הדגמה / קצב</label>
-              <select id="speed-select" class="control-select">
+              <select
+                id="speed-select"
+                class="control-select"
+                data-explain-title="Playback & Practice Speed"
+                data-explain="Adjusts the playback tempo percentage relative to the piece's original BPM. Slower speeds make learning new phrases much easier."
+              >
                 <option value="0.5">50% — איטי מאוד</option>
                 <option value="0.6">60% — איטי</option>
                 <option value="0.75">75% — מתון</option>
@@ -129,12 +220,31 @@
             </div>
 
             <div class="popover-section popover-row">
-              <button type="button" id="btn-metronome" class="btn-studio btn-surface btn-toggle" aria-pressed="false">
+              <button
+                type="button"
+                id="btn-metronome"
+                class="btn-studio btn-surface btn-toggle"
+                aria-pressed="false"
+                data-explain-title="Metronome Toggle"
+                data-explain="Turns the steady beat click on or off during demos, accenting beat one of every measure."
+              >
                 <span class="toggle-dot" aria-hidden="true">○</span>
                 <span>מטרונום</span>
               </button>
-              <button type="button" id="btn-prev-phrase" class="btn-studio btn-surface">מקטע קודם (←)</button>
-              <button type="button" id="btn-next-phrase" class="btn-studio btn-surface">מקטע הבא (→)</button>
+              <button
+                type="button"
+                id="btn-prev-phrase"
+                class="btn-studio btn-surface"
+                data-explain-title="Previous Phrase"
+                data-explain="Switches to the previous musical phrase inside the current piece."
+              >מקטע קודם (←)</button>
+              <button
+                type="button"
+                id="btn-next-phrase"
+                class="btn-studio btn-surface"
+                data-explain-title="Next Phrase"
+                data-explain="Advances to the next musical phrase inside the current piece."
+              >מקטע הבא (→)</button>
             </div>
 
             <div class="popover-section">
@@ -146,10 +256,41 @@
       </div>
 
       <div class="mode-tabs" role="group" aria-label="בחירת מצב תצוגה">
-        <button type="button" class="tab-pill mode-btn" data-mode="demo" aria-current="false">הדגמה</button>
-        <button type="button" class="tab-pill mode-btn" data-mode="wait_for_note" aria-current="true">לימוד</button>
-        <button type="button" class="tab-pill mode-btn" data-mode="independent_test" aria-current="false">מבחן</button>
-        <button type="button" class="tab-pill mode-btn" data-mode="summary" aria-current="false">סיכום</button>
+        <button
+          type="button"
+          class="tab-pill mode-btn"
+          data-mode="demo"
+          aria-current="false"
+          data-explain-title="Demo Mode"
+          data-explain="Watch and listen while the teacher plays the phrase. You can also click any individual note on the staff or key on the keyboard to hear how it sounds."
+        >הדגמה</button>
+
+        <button
+          type="button"
+          class="tab-pill mode-btn"
+          data-mode="wait_for_note"
+          aria-current="true"
+          data-explain-title="Learning Mode (Wait-for-Note)"
+          data-explain="The system waits patiently for each correct note with zero time pressure. Play on your MIDI organ or click the virtual keys; once you hit the right note, the highlight immediately advances to the next note."
+        >לימוד</button>
+
+        <button
+          type="button"
+          class="tab-pill mode-btn"
+          data-mode="independent_test"
+          aria-current="false"
+          data-explain-title="Independent Test Mode"
+          data-explain="Tests your mastery without note labels, finger cues, or mid-play interruptions. Complete two clean performances at 90 percent accuracy or higher with zero hints to mark this step as mastered."
+        >מבחן</button>
+
+        <button
+          type="button"
+          class="tab-pill mode-btn"
+          data-mode="summary"
+          aria-current="false"
+          data-explain-title="Summary View"
+          data-explain="Displays a clear breakdown of your last attempt: note accuracy, rhythm accuracy when applicable, hints used, a focused teacher recommendation, and an optional 1 to 5 personal feeling rating."
+        >סיכום</button>
 
         <div class="popover-anchor">
           <button
@@ -159,14 +300,47 @@
             popovertarget="more-modes-popover"
             aria-haspopup="menu"
             aria-expanded="false"
+            data-explain-title="Additional Practice Modes & Diagnosis"
+            data-explain="Opens extra modes: Free Practice with no grading, Rhythm Practice with a 4-beat metronome count-in, Next-Day Retention Check, and the optional 3-minute Quick Diagnosis."
           >עוד ▾</button>
 
           <div id="more-modes-popover" class="app-popover" popover="auto" aria-label="מצבי תרגול נוספים ואבחון">
-            <button type="button" class="popover-item mode-btn" data-mode="free_practice" aria-current="false">תרגול חופשי (ללא ציון)</button>
-            <button type="button" class="popover-item mode-btn" data-mode="rhythm_practice" aria-current="false">תרגול קצב (מטרונום)</button>
-            <button type="button" class="popover-item mode-btn" data-mode="retention_check" aria-current="false">מבחן שימור (שיעור הבא)</button>
+            <button
+              type="button"
+              class="popover-item mode-btn"
+              data-mode="free_practice"
+              aria-current="false"
+              data-explain-title="Free Practice Mode"
+              data-explain="Play freely on your organ or the virtual keyboard with no grading, no timer, and no error banners."
+            >תרגול חופשי (ללא ציון)</button>
+
+            <button
+              type="button"
+              class="popover-item mode-btn"
+              data-mode="rhythm_practice"
+              aria-current="false"
+              data-explain-title="Rhythm Practice (Metronome)"
+              data-explain="Gives a 4-beat metronome count-in and scores both note accuracy and beat-relative timing within a quarter-beat tolerance."
+            >תרגול קצב (מטרונום)</button>
+
+            <button
+              type="button"
+              class="popover-item mode-btn"
+              data-mode="retention_check"
+              aria-current="false"
+              data-explain-title="Retention Check (Next Session)"
+              data-explain="Checks whether you still remember a mastered phrase on a later day at 80 percent or higher with no hints and no prior demo."
+            >מבחן שימור (שיעור הבא)</button>
+
             <hr class="popover-sep">
-            <button type="button" id="btn-open-diagnosis" class="popover-item">🎯 אבחון קצר (עד 3 דקות · אופציונלי)</button>
+
+            <button
+              type="button"
+              id="btn-open-diagnosis"
+              class="popover-item"
+              data-explain-title="Quick Placement Diagnosis"
+              data-explain="An optional 3-minute check on Middle C and C-D-E in Treble clef to place you at the right starting step automatically. You can skip it at any time."
+            >🎯 אבחון קצר (עד 3 דקות · אופציונלי)</button>
           </div>
         </div>
       </div>
@@ -177,7 +351,13 @@
       <div id="stage-play-view" class="stage-play-view">
         <!-- Unified Staff + Prompt + Feedback Card -->
         <div class="stage-notation-card">
-          <div class="teacher-prompt" id="teacher-prompt" data-mode="wait_for_note">
+          <div
+            class="teacher-prompt"
+            id="teacher-prompt"
+            data-mode="wait_for_note"
+            data-explain-title="Live Teacher Instruction"
+            data-explain="Tells you exactly what to do right now, including the target note name, suggested right-hand finger number, and your progress inside the active phrase."
+          >
             <strong id="teacher-prompt-main" class="teacher-prompt-main">טוען את השיעור הראשון…</strong>
             <span id="teacher-prompt-sub" class="teacher-prompt-sub">אפשר לנגן באורגן MIDI או במקלדת הווירטואלית למטה</span>
             <div id="demo-progress-wrap" class="demo-progress-wrap" hidden aria-label="התקדמות הדגמה">
@@ -191,12 +371,18 @@
             <span class="staff-hint-tiny" id="staff-click-tip">לחץ על תיבה לבחירת מקטע</span>
           </div>
 
-          <div id="staff-viewport" class="staff-viewport" dir="ltr">
+          <div id="staff-viewport" class="staff-viewport" dir="ltr" data-explain-title="Musical Staff (Left-to-Right)" data-explain="Displays the active sheet music in standard left-to-right Treble clef notation. The glowing blue column highlights the note you need to play next. Click any note to hear its pitch, or click a measure to isolate that phrase.">
             <div id="staff-canvas" class="staff-canvas"></div>
           </div>
 
           <!-- Subtle Inline Feedback Line inside the Stage Card -->
-          <div class="feedback-inline" id="feedback-banner" data-tone="neutral">
+          <div
+            class="feedback-inline"
+            id="feedback-banner"
+            data-tone="neutral"
+            data-explain-title="Live Performance Feedback"
+            data-explain="Gives brief, focused feedback as you play—confirming correct notes and streaks in green, or gently telling you whether to move higher or lower if you press a different key."
+          >
             <strong id="feedback-headline" class="feedback-headline-inline">מוכן לנגינה — נגן את התו המסומן בחמשה.</strong>
             <span id="feedback-action" class="feedback-action-inline"></span>
             <span class="feedback-pair-inline" id="feedback-pair" hidden>
@@ -208,7 +394,11 @@
         </div>
 
         <!-- Crisp Virtual Keyboard C4..C5 (Strictly LTR, directly attached below stage card) -->
-        <div class="keyboard-stage">
+        <div
+          class="keyboard-stage"
+          data-explain-title="Virtual Keyboard (C4 to C5)"
+          data-explain="Interactive one-octave keyboard from Middle C to C5, arranged strictly left-to-right. The glowing blue key and numbered circle show the target note and suggested finger in Learning mode. You can click any key directly or play on your USB MIDI organ."
+        >
           <div id="keyboard-viewport" class="keyboard-viewport" dir="ltr">
             <div id="virtual-keyboard" class="virtual-keyboard" role="group" aria-label="מקלדת וירטואלית מדו 4 עד דו 5"></div>
           </div>
@@ -246,7 +436,13 @@
             <p id="summary-recommendation">התחל ניסיון במצב לימוד, קצב או מבחן עצמאי כדי לראות כאן ניתוח ממוקד והמלצה לצעד הבא.</p>
           </div>
 
-          <div class="enjoyment-row" id="enjoyment-row" hidden>
+          <div
+            class="enjoyment-row"
+            id="enjoyment-row"
+            hidden
+            data-explain-title="Optional Feeling Rating"
+            data-explain="Rate how comfortable or enjoyable this attempt felt from 1 to 5. This is saved privately in your local profile to help track your experience."
+          >
             <span class="enjoyment-label">איך הייתה ההרגשה בתרגיל? (אופציונלי, 1–5):</span>
             <div class="enjoyment-buttons" role="group" aria-label="דירוג תחושה אישית אופציונלי">
               <button type="button" class="btn-studio btn-surface enjoy-btn" data-rating="1">1</button>
@@ -259,9 +455,29 @@
           </div>
 
           <div class="summary-actions">
-            <button type="button" id="btn-summary-repeat" class="btn-studio btn-primary">חזור על המקטע</button>
-            <button type="button" id="btn-summary-slow" class="btn-studio btn-surface">הדגמה איטית (60%)</button>
-            <button type="button" id="btn-summary-next" class="btn-studio btn-surface">עבור לשלב הבא →</button>
+            <button
+              type="button"
+              id="btn-summary-repeat"
+              class="btn-studio btn-primary"
+              data-explain-title="Repeat Phrase"
+              data-explain="Returns immediately to the active phrase in the same practice mode so you can try again."
+            >חזור על המקטע</button>
+
+            <button
+              type="button"
+              id="btn-summary-slow"
+              class="btn-studio btn-surface"
+              data-explain-title="Slow Demo (60%)"
+              data-explain="Switches to Demo mode and plays this phrase slowly at 60 percent speed so you can hear tricky spots clearly."
+            >הדגמה איטית (60%)</button>
+
+            <button
+              type="button"
+              id="btn-summary-next"
+              class="btn-studio btn-surface"
+              data-explain-title="Advance to Next Step"
+              data-explain="Moves directly to the next step in the 8-step lesson ladder."
+            >עבור לשלב הבא →</button>
           </div>
         </div>
       </div>
@@ -270,17 +486,29 @@
     <!-- Row 4: 3 Sleek Metric Tiles + Clean Bottom Navigation Row -->
     <footer class="bottom-area" aria-label="מדדים וניווט שלבים">
       <div class="metrics-tiles-row">
-        <div class="metric-tile">
+        <div
+          class="metric-tile"
+          data-explain-title="Note Accuracy"
+          data-explain="Your note accuracy score from the latest evaluated attempt, calculated using exact matched notes divided by total expected and extra notes."
+        >
           <span class="metric-tile-label">דיוק</span>
           <strong id="metric-accuracy" class="metric-tile-value metric-accuracy-val" dir="ltr">—</strong>
         </div>
 
-        <div class="metric-tile">
+        <div
+          class="metric-tile"
+          data-explain-title="Phrase Progress"
+          data-explain="Shows how many notes you have completed out of the total notes in the active phrase."
+        >
           <span class="metric-tile-label">התקדמות במקטע</span>
           <strong id="metric-progress" class="metric-tile-value" dir="ltr">0/0</strong>
         </div>
 
-        <div class="metric-tile">
+        <div
+          class="metric-tile"
+          data-explain-title="Effective Tempo (BPM)"
+          data-explain="Shows the current beats per minute after applying your selected speed setting. During Rhythm or Test modes, rhythm accuracy or test-block status also appears here."
+        >
           <span class="metric-tile-label" id="metric-third-label">קצב</span>
           <strong id="effective-bpm-text" class="metric-tile-value" dir="ltr">80 BPM</strong>
           <span id="metric-rhythm-wrap" class="metric-tile-sub" hidden>דיוק קצב: <strong id="metric-rhythm">—</strong></span>
@@ -289,7 +517,13 @@
       </div>
 
       <div class="bottom-nav-row">
-        <button type="button" id="btn-step-prev" class="nav-link-btn">שלב קודם</button>
+        <button
+          type="button"
+          id="btn-step-prev"
+          class="nav-link-btn"
+          data-explain-title="Previous Lesson Step"
+          data-explain="Moves back one step in the 8-step lesson ladder so you can review an earlier exercise."
+        >→ שלב קודם</button>
 
         <div class="popover-anchor" id="hint-group">
           <button
@@ -299,21 +533,29 @@
             popovertarget="hints-popover"
             aria-haspopup="menu"
             aria-expanded="false"
+            data-explain-title="Hint Menu"
+            data-explain="Opens four helper options when you get stuck: reveal the note name, highlight the target key, hear the single target note, or replay the full phrase demo. Each hint is counted in the attempt."
           >
-            <span>רמז</span>
+            <span>💡 רמז</span>
             <span id="hint-counter-badge" class="hint-count-pill">0</span>
           </button>
 
           <div id="hints-popover" class="app-popover" popover="auto" aria-label="בחירת רמז">
             <div class="popover-label">בקשת רמז נרשמת בספירת הרמזים של הניסיון</div>
-            <button type="button" class="popover-item hint-btn" data-hint="show_note_name">הצג שם תו (+1)</button>
-            <button type="button" class="popover-item hint-btn" data-hint="highlight_key_or_note">הדגש קליד ותו (+1)</button>
-            <button type="button" class="popover-item hint-btn" data-hint="replay_note_or_phrase">השמע את התו הנכון (+1)</button>
-            <button type="button" class="popover-item hint-btn" data-hint="extra_full_demo">הדגמה מלאה של המקטע (+1)</button>
+            <button type="button" class="popover-item hint-btn" data-hint="show_note_name" data-explain-title="Hint: Show Note Name" data-explain="Displays the exact Hebrew and letter name of the next required note.">הצג שם תו (+1)</button>
+            <button type="button" class="popover-item hint-btn" data-hint="highlight_key_or_note" data-explain-title="Hint: Highlight Key" data-explain="Marks the exact target key on the virtual keyboard in green with a star badge.">הדגש קליד ותו (+1)</button>
+            <button type="button" class="popover-item hint-btn" data-hint="replay_note_or_phrase" data-explain-title="Hint: Play Target Note" data-explain="Plays the exact pitch of the next required note so you can match it by ear.">השמע את התו הנכון (+1)</button>
+            <button type="button" class="popover-item hint-btn" data-hint="extra_full_demo" data-explain-title="Hint: Full Phrase Demo" data-explain="Replays the entire active phrase aloud to remind you of the melody and flow.">הדגמה מלאה של המקטע (+1)</button>
           </div>
         </div>
 
-        <button type="button" id="btn-step-next" class="nav-link-btn nav-next-btn">השלב הבא</button>
+        <button
+          type="button"
+          id="btn-step-next"
+          class="nav-link-btn nav-next-btn"
+          data-explain-title="Next Lesson Step"
+          data-explain="Advances one step forward in the 8-step lesson ladder, from single notes up to the full melody with metronome."
+        >השלב הבא ←</button>
       </div>
 
       <!-- Screen-reader / Settings mirror telemetry hooks -->
@@ -324,6 +566,30 @@
       <span id="metric-hints-overlap" class="visually-hidden">0 רמזים · 0 חפיפות</span>
     </footer>
   </main>
+
+  <!-- Floating Non-Blocking English Explanation HUD (active only when Guide Mode is ON) -->
+  <aside id="explain-hud" class="explain-hud" dir="ltr" hidden aria-live="polite">
+    <div class="explain-hud-head">
+      <span class="explain-hud-badge">Guide (EN)</span>
+      <strong id="explain-hud-title" class="explain-hud-title">Hover over any button or area</strong>
+      <div class="explain-hud-actions">
+        <button
+          type="button"
+          id="btn-explain-voice"
+          class="explain-hud-btn"
+          aria-pressed="true"
+          title="Toggle spoken English voice"
+        >🔊 Voice On</button>
+        <button
+          type="button"
+          id="btn-explain-close"
+          class="explain-hud-btn"
+          title="Exit Guide Mode (Esc)"
+        >✕</button>
+      </div>
+    </div>
+    <p id="explain-hud-body" class="explain-hud-body">Move your mouse over any control, progress bar, musical staff, or keyboard area to see and hear what it does in natural English.</p>
+  </aside>
 
   <!-- Side Drawer 1: Learner Profile -->
   <dialog id="profile-drawer" class="side-drawer" closedby="any" aria-labelledby="profile-drawer-title">

@@ -82,7 +82,28 @@
     diagTaskIndex: 0,
     diagStartPerfS: 0,
     diagCapturedByTask: {},
+    // Interactive English Guide Mode
+    explainMode: false,
+    explainVoiceEnabled: true,
+    explainHoveredEl: null,
   };
+
+  const STEP_ENGLISH_EXPLAINS = {
+    step_single_note: "Step 1 of 8 — Single Notes: Meet Middle C, D, E, and G in Treble clef one note at a time with zero time pressure.",
+    step_short_seq: "Step 2 of 8 — Short 4-Note Motif: Practice the opening four-note pattern E, D, C, D smoothly.",
+    step_phrase_1: "Step 3 of 8 — Phrase 1 (Measures 1 to 2): Learn the first phrase of Mary Had a Little Lamb.",
+    step_phrase_2: "Step 4 of 8 — Phrase 2 (Measures 3 to 4): Add G4 and master the D to E to G transition.",
+    step_phrase_3: "Step 5 of 8 — Phrase 3 (Measures 5 to 6): Repeat the opening motif with four steady E4 quarter notes.",
+    step_phrase_4: "Step 6 of 8 — Phrase 4 (Measures 7 to 8): Finish the melody cleanly and hold the final Middle C whole note.",
+    step_full_no_tempo: "Step 7 of 8 — Full Melody (No Tempo Pressure): Play all 8 measures end-to-end and pass two clean independent runs.",
+    step_full_with_tempo: "Step 8 of 8 — Full Melody with Metronome: Play the complete song in steady rhythm after a 4-beat count-in.",
+  };
+
+  let stepNavSeq = 0;
+  let attemptEvalSeq = 0;
+  let lastStepClickMs = 0;
+  let explainSpeakTimer = null;
+  let lastSpokenExplainText = "";
 
   let audioCtx = null;
   let activeAudioNodes = [];
@@ -100,6 +121,12 @@
     topbarProfileName: document.getElementById("topbar-profile-name"),
     btnOpenProfile: document.getElementById("btn-open-profile"),
     btnOpenSettings: document.getElementById("btn-open-settings"),
+    btnExplainMode: document.getElementById("btn-explain-mode"),
+    explainHud: document.getElementById("explain-hud"),
+    explainHudTitle: document.getElementById("explain-hud-title"),
+    explainHudBody: document.getElementById("explain-hud-body"),
+    btnExplainVoice: document.getElementById("btn-explain-voice"),
+    btnExplainClose: document.getElementById("btn-explain-close"),
     profileDrawer: document.getElementById("profile-drawer"),
     btnCloseProfile: document.getElementById("btn-close-profile"),
     settingsDrawer: document.getElementById("settings-drawer"),
@@ -305,6 +332,116 @@
       Boolean(els.profileDrawer?.open) ||
       Boolean(els.settingsDrawer?.open)
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Interactive English Guide Mode (Hover/Focus -> Visual Card + Natural English TTS)
+  // ---------------------------------------------------------------------------
+  function pickNaturalEnglishVoice() {
+    if (!("speechSynthesis" in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const enVoices = voices.filter((v) => /^en(-|_)/i.test(v.lang || ""));
+    if (!enVoices.length) return null;
+    const preferredPatterns = [
+      /Natural.*English.*United States/i,
+      /Microsoft Aria/i,
+      /Microsoft Jenny/i,
+      /Microsoft Guy/i,
+      /Google US English/i,
+      /Natural/i,
+      /Samantha/i,
+      /en-US/i,
+    ];
+    for (const rx of preferredPatterns) {
+      const hit = enVoices.find((v) => rx.test(`${v.name} ${v.lang}`));
+      if (hit) return hit;
+    }
+    return enVoices[0];
+  }
+
+  function stopExplainSpeech() {
+    if (explainSpeakTimer) {
+      window.clearTimeout(explainSpeakTimer);
+      explainSpeakTimer = null;
+    }
+    if ("speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (_err) {
+        // Ignore
+      }
+    }
+  }
+
+  function speakExplainEnglish(text) {
+    if (!state.explainMode || !state.explainVoiceEnabled || state.isPlaying) return;
+    if (!("speechSynthesis" in window) || !text) return;
+    stopExplainSpeech();
+    explainSpeakTimer = window.setTimeout(() => {
+      if (!state.explainMode || !state.explainVoiceEnabled || state.isPlaying) return;
+      try {
+        const utt = new SpeechSynthesisUtterance(text);
+        utt.lang = "en-US";
+        utt.rate = 1.02;
+        utt.pitch = 1.0;
+        const voice = pickNaturalEnglishVoice();
+        if (voice) utt.voice = voice;
+        window.speechSynthesis.speak(utt);
+      } catch (_err) {
+        // Ignore TTS errors cleanly
+      }
+    }, 260);
+  }
+
+  function clearExplainHighlight() {
+    if (state.explainHoveredEl) {
+      state.explainHoveredEl.removeAttribute("data-explain-highlight");
+      state.explainHoveredEl = null;
+    }
+  }
+
+  function setExplainMode(enabled) {
+    state.explainMode = Boolean(enabled);
+    document.body.dataset.explainMode = String(state.explainMode);
+    if (els.btnExplainMode) els.btnExplainMode.setAttribute("aria-pressed", String(state.explainMode));
+    if (els.explainHud) els.explainHud.hidden = !state.explainMode;
+    clearExplainHighlight();
+    lastSpokenExplainText = "";
+
+    if (!state.explainMode) {
+      stopExplainSpeech();
+      announce("מצב הסבר כובה");
+      return;
+    }
+
+    if (els.explainHudTitle) els.explainHudTitle.textContent = "Guide Mode Active (English)";
+    const intro = "Hover over any button, progress bar, musical staff, or keyboard area to hear and read what it does.";
+    if (els.explainHudBody) els.explainHudBody.textContent = intro;
+    speakExplainEnglish(intro);
+    announce("מצב הסבר באנגלית הופעל");
+  }
+
+  function inspectExplainTarget(node) {
+    if (!state.explainMode || !(node instanceof Element)) return;
+    if (els.explainHud && els.explainHud.contains(node)) return;
+    const target = node.closest("[data-explain]");
+    if (!target) return;
+    if (state.explainHoveredEl === target) return;
+
+    clearExplainHighlight();
+    state.explainHoveredEl = target;
+    target.setAttribute("data-explain-highlight", "true");
+
+    const title = target.dataset.explainTitle || "Control";
+    const body = target.dataset.explain || "";
+    if (els.explainHudTitle) els.explainHudTitle.textContent = title;
+    if (els.explainHudBody) els.explainHudBody.textContent = body;
+
+    const spoken = `${title}. ${body}`;
+    if (spoken !== lastSpokenExplainText) {
+      lastSpokenExplainText = spoken;
+      speakExplainEnglish(spoken);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -674,7 +811,16 @@
       subSpan.textContent = allowNames ? key.spelling : "";
 
       btn.append(fingerBadge, activeBadge, heSpan, subSpan);
-      btn.addEventListener("click", () => {
+      btn.dataset.explainTitle = `Key ${key.spelling} (${key.he})`;
+      btn.dataset.explain = key.middleC
+        ? `Middle C (${key.spelling}) — the central anchor key on the keyboard, marked with a blue dot. Press this key or play C4 on your MIDI organ.`
+        : `Musical key ${key.spelling}. Press this key directly with your mouse or play ${key.spelling} on your USB MIDI organ.`;
+
+      let keyPressedActive = false;
+      const triggerKeyDown = () => {
+        if (keyPressedActive) return;
+        keyPressedActive = true;
+        stopExplainSpeech();
         if (state.mode === "demo") {
           if (state.isPlaying) stopDemo();
           previewSingleNote(key.midi, `${key.he} (${key.spelling}${key.middleC ? " · דו מרכזי" : ""})`, null);
@@ -690,13 +836,34 @@
           source: "virtual_keyboard",
           simulated: true,
         });
-        window.setTimeout(() => {
+      };
+      const triggerKeyUp = () => {
+        if (!keyPressedActive) return;
+        keyPressedActive = false;
+        if (state.mode !== "demo") {
           handleIncomingNoteOff({
             pitch: key.midi,
             host_monotonic_s: performance.now() / 1000.0,
             duration_s: 0.25,
           });
-        }, 250);
+        }
+      };
+
+      // Instant single-touch pointerdown avoids dropped clicks when mouse moves 2px on a key!
+      btn.addEventListener("pointerdown", (ev) => {
+        if (ev.pointerType === "mouse" && ev.button !== 0) return;
+        ev.preventDefault();
+        triggerKeyDown();
+      });
+      btn.addEventListener("pointerup", triggerKeyUp);
+      btn.addEventListener("pointercancel", triggerKeyUp);
+      btn.addEventListener("pointerleave", triggerKeyUp);
+      btn.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          triggerKeyDown();
+          window.setTimeout(triggerKeyUp, 220);
+        }
       });
       els.virtualKeyboard.appendChild(btn);
     }
@@ -1032,16 +1199,26 @@
   // Profiles & Compact 8-Segment Lesson Progress Bar
   // ---------------------------------------------------------------------------
   function renderProfilesUI() {
-    els.profileButtons.innerHTML = "";
-    for (const p of state.profilesList) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn-studio btn-surface profile-btn";
-      btn.textContent = p.display_name;
-      btn.setAttribute("aria-current", p.profile_id === state.activeProfileId ? "true" : "false");
-      btn.addEventListener("click", () => switchProfile(p.profile_id));
-      els.profileButtons.appendChild(btn);
+    const existingBtns = els.profileButtons.querySelectorAll(".profile-btn");
+    const needsRebuild =
+      existingBtns.length !== state.profilesList.length ||
+      state.profilesList.some((p, i) => existingBtns[i]?.dataset.profileId !== p.profile_id || existingBtns[i]?.textContent !== p.display_name);
+
+    if (needsRebuild) {
+      els.profileButtons.innerHTML = "";
+      for (const p of state.profilesList) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn-studio btn-surface profile-btn";
+        btn.dataset.profileId = p.profile_id;
+        btn.textContent = p.display_name;
+        btn.addEventListener("click", () => switchProfile(p.profile_id));
+        els.profileButtons.appendChild(btn);
+      }
     }
+    els.profileButtons.querySelectorAll(".profile-btn").forEach((btn) => {
+      btn.setAttribute("aria-current", btn.dataset.profileId === state.activeProfileId ? "true" : "false");
+    });
 
     const prof = state.activeProfile;
     if (!prof) return;
@@ -1080,25 +1257,43 @@
     if (!state.lessonBundle) return;
     const steps = state.lessonBundle.steps || [];
     const skills = state.activeProfile?.mastered_skills || {};
-    els.lessonStepsBar.innerHTML = "";
 
     const activeIdx = Math.max(0, steps.findIndex((s) => s.step_id === state.currentStepId));
-    els.stepCounterText.textContent = `שלב ${activeIdx + 1} מתוך ${steps.length}`;
+    const activeStep = steps[activeIdx];
+    els.stepCounterText.textContent = activeStep
+      ? `שלב ${activeIdx + 1} מתוך ${steps.length}`
+      : `שלב 1 מתוך ${steps.length}`;
     els.btnStepPrev.disabled = activeIdx <= 0;
     els.btnStepNext.disabled = activeIdx >= steps.length - 1;
 
+    // Build step buttons ONCE and update attributes in-place so clicking never drops due to DOM rebuild!
+    if (els.lessonStepsBar.children.length !== steps.length) {
+      els.lessonStepsBar.innerHTML = "";
+      steps.forEach((step, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "step-seg-btn";
+        btn.dataset.stepId = step.step_id;
+        btn.dataset.explainTitle = `Lesson Step ${idx + 1} of ${steps.length}`;
+        btn.dataset.explain =
+          STEP_ENGLISH_EXPLAINS[step.step_id] ||
+          `Click to jump directly to Lesson Step ${idx + 1} of ${steps.length}.`;
+        btn.addEventListener("click", () => selectLessonStep(step.step_id, { persist: true }));
+        els.lessonStepsBar.appendChild(btn);
+      });
+    }
+
     steps.forEach((step, idx) => {
+      const btn = els.lessonStepsBar.children[idx];
+      if (!btn) return;
       const stage = skills[step.step_id] || "";
       const stageLabel = stage ? (STAGE_LABELS_HE[stage] || stage) : "טרם התחיל";
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "step-seg-btn";
+      const isCurrent = step.step_id === state.currentStepId;
       btn.dataset.stage = stage;
-      btn.setAttribute("aria-current", step.step_id === state.currentStepId ? "true" : "false");
+      btn.setAttribute("aria-current", isCurrent ? "true" : "false");
       btn.setAttribute("aria-label", `שלב ${idx + 1}: ${step.title_he} (${stageLabel})`);
       btn.title = `${step.title_he} — ${stageLabel}`;
-      btn.addEventListener("click", () => selectLessonStep(step.step_id, { persist: true }));
-      els.lessonStepsBar.appendChild(btn);
+      btn.textContent = stage === "mastered" || stage === "retained" ? `✓ ${idx + 1}` : String(idx + 1);
     });
   }
 
@@ -1132,6 +1327,9 @@
     const step = state.lessonBundle.steps.find((s) => s.step_id === stepId) || state.lessonBundle.steps[0];
     if (!step) return;
 
+    const myNavSeq = ++stepNavSeq;
+    attemptEvalSeq += 1; // Cancel any stale in-flight evaluation from previous step
+
     stopDemo();
     state.currentStepId = step.step_id;
     els.currentStepGoal.textContent = `${step.title_he}: ${step.goal_he} (זמן מוצע: ${step.recommended_minutes})`;
@@ -1157,7 +1355,9 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ step_id: step.step_id }),
         });
+        if (myNavSeq !== stepNavSeq) return; // Ignore stale response from earlier click
         const data = await resp.json();
+        if (myNavSeq !== stepNavSeq) return;
         if (data.profile) {
           state.activeProfile = data.profile;
           renderProfilesUI();
@@ -1295,6 +1495,7 @@
   // ---------------------------------------------------------------------------
   async function startDemo(speedOverride = null, { isHint = false } = {}) {
     if (!state.piece) return;
+    stopExplainSpeech();
 
     if (state.mode === "summary") {
       setMode("demo");
@@ -1850,6 +2051,7 @@
 
   async function finishPracticeAttempt() {
     if (!state.piece) return;
+    const myEvalSeq = ++attemptEvalSeq;
     const attemptMode = state.mode;
     state.lastPlayMode = attemptMode;
     releaseAllAudioNodes();
@@ -1877,7 +2079,9 @@
             disconnected: state.disconnectedMidAttempt,
           }),
         });
+        if (myEvalSeq !== attemptEvalSeq) return;
         const data = await resp.json();
+        if (myEvalSeq !== attemptEvalSeq) return;
         const ret = data.retention;
         if (data.profile) {
           state.activeProfile = data.profile;
@@ -1946,7 +2150,9 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+      if (myEvalSeq !== attemptEvalSeq) return;
       const data = await resp.json();
+      if (myEvalSeq !== attemptEvalSeq) return;
       const ev = data.evaluation;
       const block = data.block || null;
       state.lastAttemptId = data.attempt_id || null;
@@ -2344,6 +2550,10 @@
         pill.className = "staff-phrase-pill";
         pill.textContent = idx === 0 ? "הכול" : `משפט ${idx}`;
         pill.title = opt.title_he;
+        pill.dataset.explainTitle = idx === 0 ? "Full Piece View" : `Phrase ${idx} Selector`;
+        pill.dataset.explain = idx === 0
+          ? "Shows the entire piece on the staff so you can play all measures from start to finish."
+          : `Isolates Phrase ${idx} on the staff so you can focus on these measures without distraction.`;
         pill.setAttribute("aria-current", idx === state.selectedPhraseIndex ? "true" : "false");
         pill.addEventListener("click", () => selectPhraseIndex(idx));
         els.staffPhrasePills.appendChild(pill);
@@ -2392,6 +2602,27 @@
     els.btnOpenSettings.addEventListener("click", () => openSideDrawer(els.settingsDrawer, els.btnOpenSettings));
     els.btnCloseSettings.addEventListener("click", () => els.settingsDrawer.close());
     els.midiStatusPill.addEventListener("click", () => openSideDrawer(els.settingsDrawer, els.btnOpenSettings));
+
+    // Interactive English Guide Mode toggle, voice mute, and hover/focus delegation
+    if (els.btnExplainMode) {
+      els.btnExplainMode.addEventListener("click", () => setExplainMode(!state.explainMode));
+    }
+    if (els.btnExplainClose) {
+      els.btnExplainClose.addEventListener("click", () => setExplainMode(false));
+    }
+    if (els.btnExplainVoice) {
+      els.btnExplainVoice.addEventListener("click", () => {
+        state.explainVoiceEnabled = !state.explainVoiceEnabled;
+        els.btnExplainVoice.setAttribute("aria-pressed", String(state.explainVoiceEnabled));
+        els.btnExplainVoice.textContent = state.explainVoiceEnabled ? "🔊 Voice On" : "🔇 Muted";
+        if (!state.explainVoiceEnabled) stopExplainSpeech();
+      });
+    }
+    document.addEventListener("mouseover", (ev) => inspectExplainTarget(ev.target));
+    document.addEventListener("focusin", (ev) => inspectExplainTarget(ev.target));
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+    }
 
     // Session timer (soft 10-20 min tracker, click to pause/resume)
     window.setInterval(() => {
@@ -2462,11 +2693,17 @@
     els.btnOpenDiagnosisProfile.addEventListener("click", () => openDiagnosisDialog());
 
     const goPrevStep = () => {
+      const now = performance.now();
+      if (now - lastStepClickMs < 180) return;
+      lastStepClickMs = now;
       const steps = state.lessonBundle?.steps || [];
       const idx = steps.findIndex((s) => s.step_id === state.currentStepId);
       if (idx > 0) selectLessonStep(steps[idx - 1].step_id, { persist: true });
     };
     const goNextStep = () => {
+      const now = performance.now();
+      if (now - lastStepClickMs < 180) return;
+      lastStepClickMs = now;
       const steps = state.lessonBundle?.steps || [];
       const idx = steps.findIndex((s) => s.step_id === state.currentStepId);
       if (idx >= 0 && idx + 1 < steps.length) selectLessonStep(steps[idx + 1].step_id, { persist: true });
@@ -2658,6 +2895,11 @@
         if (state.isPlaying) {
           event.preventDefault();
           stopDemo();
+          return;
+        }
+        if (state.explainMode) {
+          event.preventDefault();
+          setExplainMode(false);
         }
         return;
       }
@@ -2687,6 +2929,7 @@
 
     window.addEventListener("beforeunload", () => {
       stopDemo();
+      stopExplainSpeech();
       if (midiEventSource) midiEventSource.close();
     });
   }

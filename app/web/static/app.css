@@ -300,6 +300,34 @@ body {
   cursor: pointer;
 }
 
+.topbar-explain-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 30px;
+  padding: 2px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.topbar-explain-btn:hover {
+  border-color: var(--primary-hover);
+}
+
+.topbar-explain-btn[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary-hover);
+  color: var(--primary-text);
+  box-shadow: 0 0 12px rgba(59, 130, 246, 0.5);
+}
+
 .topbar-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -381,7 +409,7 @@ body {
   font-weight: 600;
 }
 
-/* Thin Sleek 8-Segment Progress Bar (matching mockup!) */
+/* Clear Numbered 8-Segment Progress Bar (easy single-click, zero step confusion) */
 .lesson-progress-track {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -391,46 +419,47 @@ body {
 
 .step-seg-btn {
   position: relative;
-  height: 18px;
+  height: 26px;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  padding: 0 4px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
   cursor: pointer;
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 3px;
 }
 
-.step-seg-btn::after {
-  content: "";
-  width: 100%;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--seg-idle);
-  opacity: 0.35;
+.step-seg-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: var(--surface-elevated);
 }
 
-.step-seg-btn:hover::after {
-  opacity: 0.75;
-  height: 6px;
+.step-seg-btn[data-stage="practicing"] {
+  border-color: rgba(59, 130, 246, 0.55);
+  background: var(--primary-soft);
+  color: var(--text);
 }
 
-.step-seg-btn[data-stage="practicing"]::after {
+.step-seg-btn[data-stage="mastered"],
+.step-seg-btn[data-stage="retained"] {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.step-seg-btn[aria-current="true"] {
   background: var(--seg-active);
-  opacity: 0.65;
-}
-
-.step-seg-btn[data-stage="mastered"]::after,
-.step-seg-btn[data-stage="retained"]::after {
-  background: var(--seg-done);
-  opacity: 1;
-}
-
-.step-seg-btn[aria-current="true"]::after {
-  background: var(--seg-active);
-  opacity: 1;
-  height: 6px;
-  box-shadow: 0 0 8px rgba(59, 130, 246, 0.55);
+  border-color: var(--primary-hover);
+  color: var(--primary-text);
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.45);
 }
 
 /* Row 2: Mode Pills & Action Controls */
@@ -1125,23 +1154,27 @@ body {
 .nav-link-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  min-block-size: 32px;
-  padding: 4px 12px;
+  min-block-size: 36px;
+  padding: 5px 14px;
   border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
   font: inherit;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 700;
   cursor: pointer;
 }
 
 .nav-link-btn:hover:not(:disabled) {
-  background: var(--surface);
-  color: var(--text);
-  border-color: var(--border);
+  background: var(--surface-elevated);
+  border-color: var(--border-strong);
+}
+
+.nav-link-btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .nav-link-btn:disabled {
@@ -1152,6 +1185,7 @@ body {
 .nav-hint-btn,
 .nav-next-btn {
   color: #60a5fa;
+  border-color: rgba(59, 130, 246, 0.4);
 }
 
 :root[data-theme="light"] .nav-hint-btn,
@@ -1585,6 +1619,91 @@ kbd {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* ---------------------------------------------------------------------------
+   Interactive English Guide Mode HUD & Hover Highlight
+   --------------------------------------------------------------------------- */
+body[data-explain-mode="true"] [data-explain-highlight="true"] {
+  outline: 2.5px solid #38bdf8 !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22);
+}
+
+.explain-hud {
+  position: fixed;
+  bottom: 14px;
+  left: 14px;
+  z-index: 950;
+  width: min(440px, calc(100vw - 28px));
+  background: rgba(15, 23, 42, 0.96);
+  color: #f8fafc;
+  border: 1.5px solid #38bdf8;
+  border-radius: 12px;
+  padding: 10px 14px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+}
+
+.explain-hud-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.explain-hud-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.explain-hud-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #ffffff;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explain-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.explain-hud-btn {
+  min-block-size: 26px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.explain-hud-btn:hover {
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.explain-hud-body {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #cbd5e1;
 }
 
 /* ---------------------------------------------------------------------------
