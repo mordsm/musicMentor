@@ -63,7 +63,10 @@ class MidiBridgeService:
             return self._status
 
     def list_devices(self) -> dict[str, object]:
-        devices, backend_name = list_midi_input_devices(refresh=True, midi_backend=self._midi_backend)
+        with self._lock:
+            is_active = self._adapter is not None and self._adapter.is_running
+        # Never call PortMidi quit()/init() while an active Input handle is open!
+        devices, backend_name = list_midi_input_devices(refresh=not is_active, midi_backend=self._midi_backend)
         with self._lock:
             return {
                 "backend": backend_name,

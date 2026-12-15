@@ -1257,13 +1257,32 @@
 
     const nowMs = performance.now();
     const lastFlash = state.lastVisualFlashByPitch.get(ev.pitch) || 0;
+    const noteHe = hebrewNameForMidi(ev.pitch);
     if (nowMs - lastFlash > 80) {
       state.lastVisualFlashByPitch.set(ev.pitch, nowMs);
       highlightKeyboardPitch(ev.pitch, state.hintKeyPitch);
-      els.activeNoteText.textContent = hebrewNameForMidi(ev.pitch);
+      els.activeNoteText.textContent = `${noteHe} (MIDI ${ev.pitch})`;
     }
 
-    if (!state.practiceActive || state.mode === "demo" || state.mode === "free_practice") return;
+    if (!ev.simulated && state.midiStatus.mode === "real_hardware") {
+      const chDisplay = typeof ev.channel === "number" ? ev.channel + 1 : 1;
+      els.midiStatusPill.dataset.connected = "true";
+      els.midiStatusPill.dataset.error = "false";
+      els.midiStatusPill.textContent = `● אורגן מחובר: ${state.midiStatus.device_name} · נקלט: ${noteHe} (MIDI ${ev.pitch}, ערוץ ${chDisplay})`;
+    }
+
+    if (!state.practiceActive) {
+      if (!ev.simulated && state.mode !== "demo" && state.mode !== "free_practice") {
+        setFeedback({
+          tone: "neutral",
+          headline: `קלט מהאורגן פעיל! נקלט ${noteHe} (MIDI ${ev.pitch}).`,
+          action: "לחץ על ״התחל ניסיון״ כדי להתחיל את הבדיקה במצב הנבחר.",
+        });
+      }
+      return;
+    }
+
+    if (state.mode === "demo" || state.mode === "free_practice") return;
 
     const onsetS = typeof ev.host_monotonic_s === "number" ? ev.host_monotonic_s : performance.now() / 1000.0;
     const overlapped = Boolean(ev.overlapped) || state.activeHeldPitches.size > 0;
@@ -1540,16 +1559,33 @@
   // ---------------------------------------------------------------------------
   // MIDI Bridge SSE & Simulation
   // ---------------------------------------------------------------------------
-  function updateMidiStatusUI(status) {
+  function updateMidiStatusUI(status, { detectedDevicesCount = null, errorMessage = null } = {}) {
     state.midiStatus = status || { mode: "disconnected", device_name: null };
     const isReal = state.midiStatus.mode === "real_hardware";
     const isSim = state.midiStatus.mode === "simulated";
     els.midiStatusPill.dataset.connected = String(isReal);
+    els.midiStatusPill.dataset.error = String(Boolean(errorMessage));
     els.btnMidiDisconnect.disabled = !isReal;
 
-    if (isReal) els.midiStatusPill.textContent = `אורגן מחובר: ${state.midiStatus.device_name}`;
-    else if (isSim) els.midiStatusPill.textContent = "קלט מדומה (סימולציית MIDI — אינו אימות חומרה)";
-    else els.midiStatusPill.textContent = "קלט: מקלדת וירטואלית / סימולציה (אין אורגן מחובר)";
+    const simDrawer = document.querySelector(".sim-details");
+    if (simDrawer) {
+      simDrawer.hidden = isReal;
+    }
+
+    if (errorMessage) {
+      els.midiStatusPill.textContent = `שגיאת חיבור MIDI: ${errorMessage}`;
+      return;
+    }
+    if (isReal) {
+      els.midiStatusPill.textContent = `● אורגן מחובר: ${state.midiStatus.device_name} — נגן קליד לבדיקה`;
+    } else if (isSim) {
+      els.midiStatusPill.textContent = "קלט מדומה (סימולציית MIDI — אינו אימות חומרה)";
+    } else if (detectedDevicesCount && detectedDevicesCount > 0) {
+      const firstOpt = els.midiDeviceSelect.value || "התקן MIDI";
+      els.midiStatusPill.textContent = `זוהה אורגן (${firstOpt}) — לחץ ״חבר התקן״ כדי להתחבר`;
+    } else {
+      els.midiStatusPill.textContent = "אין אורגן מחובר (ניתן להשתמש במקלדת הווירטואלית)";
+    }
   }
 
   async function refreshMidiDevices() {
@@ -1573,7 +1609,7 @@
         }
         els.btnMidiConnect.disabled = false;
       }
-      updateMidiStatusUI(data.status);
+      updateMidiStatusUI(data.status, { detectedDevicesCount: devices.length });
     } catch (_err) {
       els.btnMidiConnect.disabled = true;
     }
@@ -1879,17 +1915,33 @@
       const name = els.midiDeviceSelect.value;
       if (!name) return;
       const channel = els.midiChannelSelect.value;
-      const resp = await fetch("/api/midi/connect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ device_name: name, channel: channel === "" ? null : Number(channel) }),
-      });
-      const data = await resp.json();
-      if (resp.ok && data.status) {
-        updateMidiStatusUI(data.status);
-        announce(`חובר להתקן ${data.status.device_name}`);
-      } else {
-        setFeedback({ tone: "error", headline: data.error || "חיבור MIDI נכשל." });
+      els.btnMidiConnect.disabled = true;
+      els.midiStatusPill.dataset.error = "false";
+      els.midiStatusPill.textContent = `מתחבר אל ${name}…`;
+      try {
+        const resp = await fetch("/api/midi/connect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ device_name: name, channel: channel === "" ? null : Number(channel) }),
+        });
+        const data = await resp.json();
+        if (resp.ok && data.status) {
+          updateMidiStatusUI(data.status);
+          setFeedback({
+            tone: "success",
+            headline: `האורגן ${data.status.device_name} מחובר ומוכן לנגינה!`,
+            action: "לחץ על כל קליד באורגן כדי לראות קליטה חיה, או לחץ ״התחל ניסיון״.",
+          });
+          announce(`חובר להתקן ${data.status.device_name}`);
+        } else {
+          const errMsg = data.error || "חיבור MIDI נכשל.";
+          updateMidiStatusUI(state.midiStatus, { errorMessage: errMsg });
+          setFeedback({ tone: "error", headline: `שגיאת חיבור MIDI: ${errMsg}` });
+        }
+      } catch (err) {
+        updateMidiStatusUI(state.midiStatus, { errorMessage: String(err) });
+      } finally {
+        els.btnMidiConnect.disabled = !els.midiDeviceSelect.value;
       }
     });
     els.btnMidiDisconnect.addEventListener("click", async () => {

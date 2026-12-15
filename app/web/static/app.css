@@ -410,6 +410,12 @@ body {
   border-color: var(--success-border);
 }
 
+.midi-status-pill[data-error="true"] {
+  background: var(--error-bg);
+  color: var(--text);
+  border-color: var(--error-border);
+}
+
 .sim-details {
   margin-top: 14px;
   padding-top: 12px;
