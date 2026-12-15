@@ -92,6 +92,7 @@
     explainVoiceEnabled: true,
     explainHoveredEl: null,
     coachVoiceEnabled: true,
+    preferredVoiceName: window.localStorage.getItem("music_mentor_voice") || "",
     noteConsecutiveWrong: 0,
   };
 
@@ -209,6 +210,7 @@
     btnHebrewNames: document.getElementById("btn-hebrew-names"),
     btnFingering: document.getElementById("btn-fingering"),
     themeSelect: document.getElementById("theme-select"),
+    voiceSelect: document.getElementById("voice-select"),
     zoomSelect: document.getElementById("zoom-select"),
     btnHighContrast: document.getElementById("btn-high-contrast"),
     btnReducedMotion: document.getElementById("btn-reduced-motion"),
@@ -365,14 +367,21 @@
     const voices = window.speechSynthesis.getVoices() || [];
     const enVoices = voices.filter((v) => /^en(-|_)/i.test(v.lang || ""));
     if (!enVoices.length) return null;
+    if (state.preferredVoiceName) {
+      const chosen = enVoices.find((v) => v.name === state.preferredVoiceName);
+      if (chosen) return chosen;
+    }
+    // Prefer warm, gentle, soft female / neural voices over sharp or robotic defaults
     const preferredPatterns = [
-      /Natural.*English.*United States/i,
-      /Microsoft Aria/i,
-      /Microsoft Jenny/i,
-      /Microsoft Guy/i,
+      /Microsoft (Ava|Emma|Jenny|Sonia|Aria).*Natural/i,
+      /Google UK English Female/i,
+      /Natural.*Female/i,
+      /Natural.*English/i,
+      /Samantha|Moira|Karen|Tessa/i,
       /Google US English/i,
-      /Natural/i,
-      /Samantha/i,
+      /Microsoft Zira/i,
+      /Female/i,
+      /en-GB/i,
       /en-US/i,
     ];
     for (const rx of preferredPatterns) {
@@ -380,6 +389,41 @@
       if (hit) return hit;
     }
     return enVoices[0];
+  }
+
+  function populateVoiceSelector() {
+    if (!els.voiceSelect || !("speechSynthesis" in window)) return;
+    const voices = (window.speechSynthesis.getVoices() || []).filter((v) => /^en(-|_)/i.test(v.lang || ""));
+    const currentVal = state.preferredVoiceName || "";
+    els.voiceSelect.innerHTML = "";
+    const autoOpt = document.createElement("option");
+    autoOpt.value = "";
+    const autoVoice = pickNaturalEnglishVoice();
+    autoOpt.textContent = autoVoice
+      ? `אוטומטי (רך: ${autoVoice.name})`
+      : "אוטומטי (הקול הרך ביותר הזמין)";
+    els.voiceSelect.appendChild(autoOpt);
+    for (const v of voices) {
+      const opt = document.createElement("option");
+      opt.value = v.name;
+      opt.textContent = `${v.name} (${v.lang})`;
+      els.voiceSelect.appendChild(opt);
+    }
+    els.voiceSelect.value = currentVal;
+  }
+
+  function createSoftEnglishUtterance(text) {
+    const utt = new SpeechSynthesisUtterance(text);
+    utt.lang = "en-US";
+    utt.rate = 0.91;   // Calm, unhurried teacher pace
+    utt.pitch = 0.96;  // Slightly warmer, softer timbre
+    utt.volume = 0.72; // Gentle volume balanced against organ notes
+    const voice = pickNaturalEnglishVoice();
+    if (voice) {
+      utt.voice = voice;
+      if (voice.lang) utt.lang = voice.lang;
+    }
+    return utt;
   }
 
   function stopExplainSpeech() {
@@ -403,12 +447,7 @@
     explainSpeakTimer = window.setTimeout(() => {
       if (!state.explainMode || !state.explainVoiceEnabled || state.isPlaying) return;
       try {
-        const utt = new SpeechSynthesisUtterance(text);
-        utt.lang = "en-US";
-        utt.rate = 1.02;
-        utt.pitch = 1.0;
-        const voice = pickNaturalEnglishVoice();
-        if (voice) utt.voice = voice;
+        const utt = createSoftEnglishUtterance(text);
         window.speechSynthesis.speak(utt);
       } catch (_err) {
         // Ignore TTS errors cleanly
@@ -503,12 +542,7 @@
       if (!state.coachVoiceEnabled || state.isPlaying || isBlindEvaluationMode() || state.explainMode) return;
       try {
         window.speechSynthesis.cancel();
-        const utt = new SpeechSynthesisUtterance(text);
-        utt.lang = "en-US";
-        utt.rate = 1.03;
-        utt.pitch = 1.0;
-        const voice = pickNaturalEnglishVoice();
-        if (voice) utt.voice = voice;
+        const utt = createSoftEnglishUtterance(text);
         window.speechSynthesis.speak(utt);
       } catch (_err) {
         // Ignore TTS errors cleanly
@@ -2820,7 +2854,20 @@
     document.addEventListener("mouseover", (ev) => inspectExplainTarget(ev.target));
     document.addEventListener("focusin", (ev) => inspectExplainTarget(ev.target));
     if ("speechSynthesis" in window) {
-      window.speechSynthesis.getVoices();
+      populateVoiceSelector();
+      window.speechSynthesis.addEventListener("voiceschanged", populateVoiceSelector);
+    }
+    if (els.voiceSelect) {
+      els.voiceSelect.addEventListener("change", () => {
+        state.preferredVoiceName = els.voiceSelect.value || "";
+        window.localStorage.setItem("music_mentor_voice", state.preferredVoiceName);
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(
+            createSoftEnglishUtterance("Hello, I am your Music Mentor teacher. Let's take it nice and slow.")
+          );
+        }
+      });
     }
 
     // Session timer (soft 10-20 min tracker, click to pause/resume)
