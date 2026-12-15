@@ -12,14 +12,26 @@
   "use strict";
 
   class TeacherAudioCoordinator {
-    constructor({ createUtterance, isVoiceEnabled, runDemo, stopDemo }) {
+    constructor({
+      createUtterance,
+      isVoiceEnabled,
+      runDemo,
+      stopDemo,
+      minWatchdogMs = 2800,
+      maxWatchdogMs = 14000,
+      captionFallbackMs = 850,
+    }) {
       this._createUtterance = createUtterance;
       this._isVoiceEnabled = isVoiceEnabled;
       this._runDemo = runDemo;
       this._stopDemo = stopDemo;
+      this._minWatchdogMs = minWatchdogMs;
+      this._maxWatchdogMs = maxWatchdogMs;
+      this._captionFallbackMs = captionFallbackMs;
       this._activeToken = 0;
       this._watchdogTimer = null;
       this._captionTimer = null;
+      this._pendingSpeakCancel = null;
       this._isSpeaking = false;
       this._isDemonstrating = false;
     }
@@ -54,6 +66,11 @@
         this._activeToken += 1;
       }
       this._clearTimers();
+      if (typeof this._pendingSpeakCancel === "function") {
+        const cancelFn = this._pendingSpeakCancel;
+        this._pendingSpeakCancel = null;
+        cancelFn();
+      }
       this._isSpeaking = false;
       this._isDemonstrating = false;
       if ("speechSynthesis" in window) {
@@ -81,25 +98,26 @@
             typeof window.SpeechSynthesisUtterance === "function"
         );
 
+        let settled = false;
+        const finish = (reason) => {
+          if (settled) return;
+          settled = true;
+          this._pendingSpeakCancel = null;
+          this._clearTimers();
+          this._isSpeaking = false;
+          resolve({ completed: reason !== "cancelled" && token === this._activeToken, reason });
+        };
+        this._pendingSpeakCancel = () => finish("cancelled");
+
         if (!canSpeak) {
           // Caption-only fallback: brief readable beat, cleanly cancelable
           this._isSpeaking = true;
           this._captionTimer = window.setTimeout(() => {
             this._captionTimer = null;
-            this._isSpeaking = false;
-            resolve({ completed: token === this._activeToken, reason: "caption_fallback" });
-          }, 850);
+            finish("caption_fallback");
+          }, this._captionFallbackMs);
           return;
         }
-
-        let settled = false;
-        const finish = (reason) => {
-          if (settled) return;
-          settled = true;
-          this._clearTimers();
-          this._isSpeaking = false;
-          resolve({ completed: token === this._activeToken, reason });
-        };
 
         try {
           window.speechSynthesis.cancel();
@@ -109,7 +127,7 @@
           this._isSpeaking = true;
 
           // Bounded watchdog in case browser drops onend callback (T08)
-          const watchdogMs = Math.min(14000, Math.max(2800, text.length * 95 + 1800));
+          const watchdogMs = Math.min(this._maxWatchdogMs, Math.max(this._minWatchdogMs, text.length * 95 + 1800));
           this._watchdogTimer = window.setTimeout(() => {
             try {
               window.speechSynthesis.cancel();

@@ -252,6 +252,18 @@ def create_mentor_web_handler(
                     self._write_json(HTTPStatus.OK, {"teacher": teacher.get_state(profile_id)})
                 return
 
+            if path == "/api/teacher/plan":
+                qs = parse_qs(parsed.query)
+                profile_id = (qs.get("profile_id") or ["learner_1"])[0]
+                try:
+                    with teacher_lock:
+                        plan_doc = teacher.get_lesson_plan(profile_id)
+                    memory_doc = store.get_teacher_memory(profile_id)
+                    self._write_json(HTTPStatus.OK, {"plan": plan_doc, "memory": memory_doc})
+                except ValueError as exc:
+                    self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
             if path in {"/", "/index.html"}:
                 index_file = _resolve_static_path("index.html")
                 if index_file is None:
@@ -273,35 +285,6 @@ def create_mentor_web_handler(
                     self._write_json(HTTPStatus.NOT_FOUND, {"error": "static asset not found"})
                     return
                 self._write_file(target)
-                return
-
-            if path == "/api/teacher/session":
-                try:
-                    profile_id = str(payload.get("profile_id") or "learner_1")
-                    start_step_id = payload.get("start_step_id")
-                    teacher_name = payload.get("teacher_name")
-                    raw_units = payload.get("unit_ids")
-                    unit_ids = tuple(str(u) for u in raw_units) if isinstance(raw_units, list) and raw_units else None
-                    with teacher_lock:
-                        state_doc = teacher.start_lesson(
-                            profile_id,
-                            unit_ids=unit_ids,
-                            start_step_id=str(start_step_id) if start_step_id else None,
-                            teacher_name=str(teacher_name) if teacher_name else None,
-                        )
-                    self._write_json(HTTPStatus.OK, {"teacher": state_doc})
-                except (KeyError, TypeError, ValueError) as exc:
-                    self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-                return
-
-            if path == "/api/teacher/event":
-                try:
-                    profile_id = str(payload.get("profile_id") or "learner_1")
-                    with teacher_lock:
-                        state_doc = teacher.handle_event(profile_id, payload)
-                    self._write_json(HTTPStatus.OK, {"teacher": state_doc})
-                except (KeyError, TypeError, ValueError) as exc:
-                    self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
 
             self._write_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
@@ -336,7 +319,20 @@ def create_mentor_web_handler(
                             with blocks_lock:
                                 for key in [k for k in independent_blocks if k[0] == profile_id]:
                                     del independent_blocks[key]
+                            with teacher_lock:
+                                teacher._sessions.pop(profile_id, None)
                             self._write_json(HTTPStatus.OK, {"profile": prof})
+                            return
+                        if action == "preferences":
+                            prefs = store.update_preferences(
+                                profile_id,
+                                teacher_name=payload.get("teacher_name"),
+                                preferred_voice=payload.get("preferred_voice"),
+                                preferred_tempo_scale=payload.get("preferred_tempo_scale"),
+                                lesson_length_min=payload.get("lesson_length_min"),
+                                hint_preference=payload.get("hint_preference"),
+                            )
+                            self._write_json(HTTPStatus.OK, {"preferences": prefs})
                             return
                         if action == "enjoyment":
                             attempt_id = str(payload.get("attempt_id", ""))
@@ -653,6 +649,7 @@ def create_mentor_web_handler(
                     profile_id = str(payload.get("profile_id") or "learner_1")
                     start_step_id = payload.get("start_step_id")
                     teacher_name = payload.get("teacher_name")
+                    resume_checkpoint = bool(payload.get("resume_checkpoint", True))
                     raw_units = payload.get("unit_ids")
                     unit_ids = tuple(str(u) for u in raw_units) if isinstance(raw_units, list) and raw_units else None
                     with teacher_lock:
@@ -661,6 +658,7 @@ def create_mentor_web_handler(
                             unit_ids=unit_ids,
                             start_step_id=str(start_step_id) if start_step_id else None,
                             teacher_name=str(teacher_name) if teacher_name else None,
+                            resume_checkpoint=resume_checkpoint,
                         )
                     self._write_json(HTTPStatus.OK, {"teacher": state_doc})
                 except (KeyError, TypeError, ValueError) as exc:

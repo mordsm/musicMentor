@@ -98,6 +98,15 @@ class DialogueGenerator:
                 ]
             )
 
+        if intent == "resume_checkpoint":
+            goal_label = str(ctx.get("goal_label") or "the phrase we were practicing")
+            return self._pick(
+                [
+                    f"Welcome back{name_suffix}. Let's pick up right where we left off on {goal_label}.",
+                    f"Good to have you back{name_suffix}. We'll continue from {goal_label}.",
+                ]
+            )
+
         if intent == "explain_goal":
             goal_label = str(ctx.get("goal_label") or "this short phrase")
             return self._pick(

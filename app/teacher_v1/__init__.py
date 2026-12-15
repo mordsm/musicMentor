@@ -1,6 +1,7 @@
 """Authoritative Private Lesson Teacher Engine (Spec v1.0)."""
 
 from app.teacher_v1.dialogue import DialogueGenerator, describe_melodic_contour, friendly_pitch_name
+from app.teacher_v1.memory import LessonPlan, plan_next_lesson
 from app.teacher_v1.models import (
     AudioDirective,
     Decision,
@@ -20,6 +21,7 @@ __all__ = [
     "DialogueGenerator",
     "GuidedAttemptMetrics",
     "HintLevel",
+    "LessonPlan",
     "LessonSession",
     "LessonState",
     "Observation",
@@ -29,4 +31,5 @@ __all__ = [
     "build_targeted_micro_segment",
     "describe_melodic_contour",
     "friendly_pitch_name",
+    "plan_next_lesson",
 ]

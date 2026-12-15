@@ -13,6 +13,7 @@ from app.lesson_v1 import build_first_lesson_steps, build_lesson_micro_pieces
 from app.practice_v1 import IndependentTestBlock, PerformedNote, align_sequences_v1
 from app.profiles_v1 import ProfileStoreV1
 from app.teacher_v1.dialogue import DialogueGenerator, describe_melodic_contour, friendly_pitch_name
+from app.teacher_v1.memory import LessonPlan, plan_next_lesson
 from app.teacher_v1.models import (
     AudioDirective,
     Decision,
@@ -67,6 +68,10 @@ class LessonSession:
     observations: list[dict[str, object]] = field(default_factory=list)
     dialogue_log: list[str] = field(default_factory=list)
     checkpoint: dict[str, object] | None = None
+    plan_reason: str = "first_lesson"
+    review_unit_id: str | None = None
+    unresolved_skill_id: str | None = None
+    pre_intervention_first_pass: float | None = None
 
 
 class TeacherOrchestrator:
@@ -119,18 +124,66 @@ class TeacherOrchestrator:
         events, _, _ = slice_piece_events(piece, phrase_id)
         return sum(1 for ev in events if isinstance(ev, NoteContentEvent))
 
-    def _save_checkpoint(self, session: LessonSession, *, reason: str) -> None:
+    def get_lesson_plan(self, profile_id: str) -> dict[str, object]:
+        """Compute the profile-isolated lesson plan for startup / Continue Private Lesson (§10)."""
+        all_units = tuple(s.step_id for s in self._steps)
+        if self.profile_store is not None:
+            plan = plan_next_lesson(self.profile_store, profile_id, all_units, _ENGLISH_UNIT_LABELS)
+            return plan.to_dict()
+        return LessonPlan(
+            profile_id=profile_id,
+            is_returning=False,
+            has_resumable_checkpoint=False,
+            checkpoint_unit_id=None,
+            checkpoint_hint_level=None,
+            primary_reason="first_lesson",
+            planned_units=all_units,
+            recommended_start_unit=all_units[0],
+            review_unit_id=None,
+            next_new_unit_id=all_units[0],
+            initial_hint_level=self.config.default_guided_hint_level,
+            last_goal_label=None,
+            plan_summary_en=f"Start calmly with {_ENGLISH_UNIT_LABELS.get(all_units[0], all_units[0])}.",
+            teacher_name=self.config.teacher_name,
+            preferred_tempo_scale=self.config.demo_tempo_scale,
+            lesson_length_min=12,
+        ).to_dict()
+
+    def _save_checkpoint(self, session: LessonSession, *, reason: str, ended: bool = False) -> None:
+        current_unit_id = session.unit_ids[min(session.unit_index, len(session.unit_ids) - 1)]
+        next_goal_unit_id = current_unit_id
+        if current_unit_id in session.completed_units and session.unit_index + 1 < len(session.unit_ids):
+            next_goal_unit_id = session.unit_ids[session.unit_index + 1]
+
         session.checkpoint = {
             "session_id": session.session_id,
             "profile_id": session.profile_id,
             "state": session.state.value,
             "unit_index": session.unit_index,
-            "unit_id": session.unit_ids[min(session.unit_index, len(session.unit_ids) - 1)],
+            "unit_id": current_unit_id,
             "hint_level": session.hint_level.value,
             "completed_units": list(session.completed_units),
             "skipped_units": list(session.skipped_units),
+            "unresolved_skill_id": session.unresolved_skill_id,
+            "next_goal_unit_id": next_goal_unit_id,
             "reason": reason,
         }
+        if self.profile_store is not None:
+            goal_label = session.active_segment.label if session.active_segment else _ENGLISH_UNIT_LABELS.get(current_unit_id, current_unit_id)
+            self.profile_store.save_teacher_checkpoint(
+                session.profile_id,
+                session_id=session.session_id,
+                goal_summary=goal_label,
+                completed_units=list(session.completed_units),
+                skipped_units=list(session.skipped_units),
+                unresolved_skill_id=session.unresolved_skill_id,
+                next_goal_unit_id=next_goal_unit_id,
+                checkpoint=session.checkpoint,
+                is_active=not ended,
+                ended=ended,
+            )
+            if current_unit_id in self._steps_by_id:
+                self.profile_store.set_current_step(session.profile_id, current_unit_id)
 
     def _record_decision(self, session: LessonSession, decision: Decision) -> dict[str, object]:
         session.state = decision.next_state
@@ -150,26 +203,66 @@ class TeacherOrchestrator:
         start_step_id: str | None = None,
         is_returning: bool | None = None,
         teacher_name: str | None = None,
+        resume_checkpoint: bool = True,
     ) -> dict[str, object]:
-        """Start (or restart) an authoritative Private Lesson for one isolated learner."""
+        """Start (or resume from safe checkpoint) an authoritative Private Lesson for one isolated learner."""
+        all_units = tuple(s.step_id for s in self._steps)
         learner_name = profile_id
         returning = bool(is_returning)
+        plan: LessonPlan | None = None
+        restored_completed: list[str] = []
+        restored_skipped: list[str] = []
+        initial_hint = self.config.default_guided_hint_level
+        effective_teacher_name = teacher_name or self.config.teacher_name
+        resumed_from_cp = False
+
         if self.profile_store is not None:
             prof = self.profile_store.get_profile(profile_id)
             learner_name = str(prof.get("display_name") or profile_id)
+            plan = plan_next_lesson(self.profile_store, profile_id, all_units, _ENGLISH_UNIT_LABELS)
             if is_returning is None:
-                returning = len(prof.get("attempts", [])) > 0
+                returning = plan.is_returning
+            if not teacher_name:
+                effective_teacher_name = plan.teacher_name
 
-        if teacher_name:
-            self._dialogues[profile_id] = DialogueGenerator(teacher_name)
-        else:
-            self._dialogues[profile_id] = DialogueGenerator(self.config.teacher_name)
+        self._dialogues[profile_id] = DialogueGenerator(effective_teacher_name)
         dlg = self._dialogue_for(profile_id)
 
-        units = unit_ids or tuple(s.step_id for s in self._steps)
-        unit_idx = 0
-        if start_step_id and start_step_id in units:
+        if unit_ids is not None:
+            units = unit_ids
+            unit_idx = units.index(start_step_id) if (start_step_id and start_step_id in units) else 0
+            plan_reason = "custom_units"
+            review_unit_id = None
+        elif start_step_id and start_step_id in all_units:
+            units = all_units
             unit_idx = units.index(start_step_id)
+            plan_reason = plan.primary_reason if plan else "first_lesson"
+            review_unit_id = plan.review_unit_id if (plan and plan.review_unit_id == start_step_id) else None
+            if plan is not None:
+                initial_hint = plan.initial_hint_level
+        elif plan is not None:
+            if resume_checkpoint and plan.has_resumable_checkpoint and plan.checkpoint_unit_id:
+                resumed_from_cp = True
+                units = plan.planned_units
+                unit_idx = 0
+                initial_hint = plan.initial_hint_level
+                plan_reason = "checkpoint_resume"
+                review_unit_id = None
+                latest_sess = self.profile_store.get_latest_teacher_session(profile_id) if self.profile_store else None
+                if latest_sess and isinstance(latest_sess.get("checkpoint"), dict):
+                    restored_completed = list(latest_sess["checkpoint"].get("completed_units") or [])
+                    restored_skipped = list(latest_sess["checkpoint"].get("skipped_units") or [])
+            else:
+                units = plan.planned_units
+                unit_idx = 0
+                initial_hint = plan.initial_hint_level
+                plan_reason = plan.primary_reason
+                review_unit_id = plan.review_unit_id
+        else:
+            units = all_units
+            unit_idx = 0
+            plan_reason = "first_lesson"
+            review_unit_id = None
 
         now = float(self._clock())
         session = LessonSession(
@@ -179,9 +272,13 @@ class TeacherOrchestrator:
             state=LessonState.GREETING,
             unit_ids=units,
             unit_index=unit_idx,
-            hint_level=self.config.default_guided_hint_level,
+            hint_level=initial_hint,
+            completed_units=restored_completed,
+            skipped_units=restored_skipped,
             last_activity_s=now,
             started_at_s=now,
+            plan_reason=plan_reason,
+            review_unit_id=review_unit_id,
         )
         self._sessions[profile_id] = session
 
@@ -189,11 +286,18 @@ class TeacherOrchestrator:
         session.active_segment = seg
         token = self._next_token(session)
 
-        if returning:
+        if resumed_from_cp:
+            greeting_text = dlg.render(
+                "resume_checkpoint",
+                learner_name=learner_name,
+                goal_label=seg.label,
+            )
+            intent = "resume_checkpoint"
+        elif returning:
             greeting_text = dlg.render(
                 "return_greeting",
                 learner_name=learner_name,
-                last_goal_label=seg.label,
+                last_goal_label=(plan.last_goal_label if (plan and plan.last_goal_label) else seg.label),
             )
             intent = "return_greeting"
         else:
@@ -205,13 +309,17 @@ class TeacherOrchestrator:
             )
             intent = "first_greeting"
 
-        self._save_checkpoint(session, reason="lesson_started")
+        offers: list[str] = ["pause", "skip", "stop"]
+        if review_unit_id is not None and len(units) > 1:
+            offers.insert(0, "skip_review")
+
+        self._save_checkpoint(session, reason="checkpoint_resumed" if resumed_from_cp else "lesson_started")
         decision = Decision(
             action="greet_and_plan",
             target_segment=seg,
             hint_level=session.hint_level,
             tempo=self.config.demo_tempo_scale,
-            reason_code="session_started",
+            reason_code=plan_reason,
             utterance_intent=intent,
             next_state=LessonState.GREETING,
             directive=AudioDirective(
@@ -220,7 +328,7 @@ class TeacherOrchestrator:
                 caption_text=greeting_text,
                 speech_text=greeting_text,
             ),
-            offer_actions=("pause", "skip", "stop"),
+            offer_actions=tuple(offers),
         )
         return self._record_decision(session, decision)
 
@@ -390,6 +498,9 @@ class TeacherOrchestrator:
         if event_type == "skip":
             return self._handle_skip(session)
 
+        if event_type == "skip_review":
+            return self._handle_skip_review(session)
+
         if event_type == "repeat_demo":
             return self._begin_explain_and_demo(session, slow_only=False, reason_code="learner_requested_repeat")
 
@@ -514,8 +625,19 @@ class TeacherOrchestrator:
         if outcome.trigger_targeted_segment is not None:
             if session.parent_segment_before_targeted is None:
                 session.parent_segment_before_targeted = session.active_segment
+                fp_val = attempt.metrics.to_dict().get("first_pass_percent")
+                session.pre_intervention_first_pass = float(fp_val) if isinstance(fp_val, (int, float)) else None
             session.targeted_cycles_used += 1
             session.targeted_clean_successes = 0
+            session.unresolved_skill_id = session.unit_ids[session.unit_index]
+            if self.profile_store is not None and session.parent_segment_before_targeted is not None:
+                self.profile_store.record_transition_errors(
+                    session.profile_id,
+                    piece_id=session.parent_segment_before_targeted.piece_id,
+                    piece_revision=session.parent_segment_before_targeted.piece_revision,
+                    segment_id=session.unit_ids[session.unit_index],
+                    transition_errors=dict(attempt.metrics.transition_errors),
+                )
             session.active_segment = outcome.trigger_targeted_segment
             sub_notes, _, _ = slice_segment_notes(piece, session.active_segment)
             pitch_names = [friendly_pitch_name(n.pitch) for _, n in sub_notes]
@@ -656,9 +778,52 @@ class TeacherOrchestrator:
         if unit_id not in session.completed_units:
             session.completed_units.append(unit_id)
 
+        first_pass_pct = metrics_dict.get("first_pass_percent")
+        comp_pct = metrics_dict.get("completion_percent")
+        indep_pct = metrics_dict.get("independence_percent")
+        if isinstance(first_pass_pct, (int, float)) and float(first_pass_pct) < 90.0:
+            session.unresolved_skill_id = unit_id
+
         # Fade one hint level on clean 100% first-pass run (down to H1 in guided)
         if attempt.metrics.wrong_attempts_count == 0 and session.hint_level in {HintLevel.H3, HintLevel.H2}:
             session.hint_level = session.hint_level.faded_one()
+
+        if self.profile_store is not None and session.active_segment is not None:
+            self.profile_store.record_skill_evidence(
+                session.profile_id,
+                piece_id=session.active_segment.piece_id,
+                piece_revision=session.active_segment.piece_revision,
+                segment_id=unit_id,
+                skill_type="rhythm" if "rhythm" in unit_id else "pitch",
+                first_pass_percent=float(first_pass_pct) if isinstance(first_pass_pct, (int, float)) else None,
+                completion_percent=float(comp_pct) if isinstance(comp_pct, (int, float)) else None,
+                independence_percent=float(indep_pct) if isinstance(indep_pct, (int, float)) else None,
+                hint_level=session.hint_level.value,
+                mastery_status="guided",
+                succeeded=True,
+            )
+            if attempt.metrics.transition_errors:
+                self.profile_store.record_transition_errors(
+                    session.profile_id,
+                    piece_id=session.active_segment.piece_id,
+                    piece_revision=session.active_segment.piece_revision,
+                    segment_id=unit_id,
+                    transition_errors=dict(attempt.metrics.transition_errors),
+                )
+            if session.pre_intervention_first_pass is not None and isinstance(first_pass_pct, (int, float)):
+                self.profile_store.record_intervention_outcome(
+                    session.profile_id,
+                    outcome_id=f"int-{uuid.uuid4().hex[:10]}",
+                    session_id=session.session_id,
+                    piece_id=session.active_segment.piece_id,
+                    piece_revision=session.active_segment.piece_revision,
+                    segment_id=unit_id,
+                    strategy="targeted_micro_segment",
+                    before_first_pass_percent=session.pre_intervention_first_pass,
+                    after_first_pass_percent=float(first_pass_pct),
+                )
+                session.pre_intervention_first_pass = None
+        self._save_checkpoint(session, reason="guided_unit_completed")
 
         token = self._next_token(session)
         speech = dlg.render(
@@ -701,11 +866,56 @@ class TeacherOrchestrator:
         assert session.independent_block is not None
         block_res = session.independent_block.record_attempt(alignment, hints_used=0, disconnected=False)
         passed_run = alignment.meets_threshold()
+        block_passed = block_res.get("block_status") == "INDEPENDENT_PASSED"
         session.last_independent_result = {
             "alignment": alignment.to_dict(),
             "block": block_res,
             "passed_90": passed_run,
         }
+
+        unit_id = session.unit_ids[session.unit_index]
+        if block_passed and session.unresolved_skill_id == unit_id:
+            session.unresolved_skill_id = None
+        elif not passed_run:
+            session.unresolved_skill_id = unit_id
+
+        if self.profile_store is not None:
+            al_dict = alignment.to_dict()
+            notes_meta = [
+                {"spelling": n.spelling, "pitch": n.pitch, "clef": piece.clef}
+                for n in target_notes
+            ]
+            self.profile_store.record_attempt(
+                session.profile_id,
+                attempt_id=f"pl-ind-{uuid.uuid4().hex[:10]}",
+                lesson_id="lesson_mary_v1",
+                lesson_version=piece.revision,
+                piece_id=piece.id,
+                phrase_id=session.active_segment.phrase_id,
+                step_id=unit_id,
+                mode="independent_test",
+                effective_mode="independent_test",
+                accuracy_ratio=str(al_dict.get("accuracy_ratio")),
+                accuracy_percent=float(al_dict.get("accuracy_percent", 0.0)),
+                meets_90=passed_run,
+                wrong_count=int(al_dict.get("substitutions", 0)),
+                missing_count=int(al_dict.get("deletions", 0)),
+                extra_count=int(al_dict.get("insertions", 0)),
+                hints_used=0,
+                independent_block_passed=block_passed,
+                notes_in_scope=notes_meta,
+            )
+            self.profile_store.record_skill_evidence(
+                session.profile_id,
+                piece_id=piece.id,
+                piece_revision=piece.revision,
+                segment_id=unit_id,
+                skill_type="rhythm" if "rhythm" in unit_id else "pitch",
+                independence_percent=float(al_dict.get("accuracy_percent", 0.0)),
+                hint_level=HintLevel.H0.value,
+                mastery_status="independent" if block_passed else ("guided" if passed_run else "needs_review"),
+                succeeded=passed_run,
+            )
 
         dlg = self._dialogue_for(session.profile_id)
         token = self._next_token(session)
@@ -860,6 +1070,25 @@ class TeacherOrchestrator:
         unit_id = session.unit_ids[session.unit_index]
         if unit_id not in session.skipped_units and unit_id not in session.completed_units:
             session.skipped_units.append(unit_id)
+        session.unresolved_skill_id = unit_id
+        if self.profile_store is not None and session.active_segment is not None:
+            self.profile_store.record_skill_evidence(
+                session.profile_id,
+                piece_id=session.active_segment.piece_id,
+                piece_revision=session.active_segment.piece_revision,
+                segment_id=unit_id,
+                hint_level=session.hint_level.value,
+                mastery_status="unverified",
+                succeeded=False,
+            )
+        session.parent_segment_before_targeted = None
+        session.targeted_cycles_used = 0
+        session.targeted_clean_successes = 0
+        return self._advance_to_next_unit(session, skipped=True)
+
+    def _handle_skip_review(self, session: LessonSession) -> dict[str, object]:
+        """Allow returning learner to skip initial review and move directly to the next new goal (§10)."""
+        session.review_unit_id = None
         session.parent_segment_before_targeted = None
         session.targeted_cycles_used = 0
         session.targeted_clean_successes = 0
@@ -921,7 +1150,7 @@ class TeacherOrchestrator:
             achieved_label=achieved,
             next_goal_label=next_label,
         )
-        self._save_checkpoint(session, reason="session_ended")
+        self._save_checkpoint(session, reason="session_ended", ended=True)
         decision = Decision(
             action="end_lesson_summary",
             target_segment=session.active_segment,
@@ -947,12 +1176,14 @@ class TeacherOrchestrator:
     ) -> dict[str, object]:
         session = self._sessions.get(profile_id)
         if session is None:
+            plan_doc = self.get_lesson_plan(profile_id)
             return {
                 "active": False,
-                "teacher_name": self.config.teacher_name,
+                "teacher_name": plan_doc.get("teacher_name", self.config.teacher_name),
                 "state": LessonState.IDLE.value,
                 "ignored": ignored,
                 "ignore_reason": ignore_reason,
+                "plan": plan_doc,
             }
 
         expected_event_index: int | None = None

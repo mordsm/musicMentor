@@ -1514,6 +1514,7 @@
   }
 
   async function switchProfile(profileId) {
+    await exitPrivateLessonSilently();
     stopDemo();
     resetPracticeState({ clearFeedback: true });
     state.activeProfileId = profileId;
@@ -1532,6 +1533,7 @@
     if (state.activeProfile?.current_step_id) {
       await selectLessonStep(state.activeProfile.current_step_id, { persist: false });
     }
+    await refreshPrivateLessonPlan(profileId);
     announce(`עברת לפרופיל ${state.activeProfile?.display_name || profileId}`);
   }
 
@@ -1687,6 +1689,7 @@
       }
       renderStaff();
       renderVirtualKeyboard();
+      refreshPrivateLessonPlan(state.activeProfileId);
       return;
     }
 
@@ -1802,6 +1805,11 @@
     if (els.btnPlStartIndep) els.btnPlStartIndep.hidden = !offers.has("start_independent");
     if (els.btnPlFinishIndep) els.btnPlFinishIndep.hidden = st !== "INDEPENDENT_CHECK";
     if (els.btnPlNextUnit) els.btnPlNextUnit.hidden = !offers.has("next_unit");
+    if (els.btnPlSkip) {
+      const canSkipReview = offers.has("skip_review");
+      els.btnPlSkip.dataset.skipKind = canSkipReview ? "skip_review" : "skip";
+      els.btnPlSkip.textContent = canSkipReview ? "⏭ Skip Review" : "⏭ Skip";
+    }
 
     // Execute authoritative AudioDirective via generation-tokenized coordinator (§7)
     const directive = pl.decision?.directive;
@@ -1811,6 +1819,36 @@
         onSpeechComplete: (tok) => sendPrivateLessonEvent({ event_type: "speech_complete", generation_token: tok }),
         onDemoComplete: (tok) => sendPrivateLessonEvent({ event_type: "demo_complete", generation_token: tok }),
       });
+    }
+  }
+
+  async function refreshPrivateLessonPlan(profileId = state.activeProfileId) {
+    if (!profileId) return;
+    try {
+      const resp = await fetch(`/api/teacher/plan?profile_id=${encodeURIComponent(profileId)}`, { cache: "no-store" });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const plan = data.plan || null;
+      state.privateLessonPlan = plan;
+      const savedVoice = data.memory?.preferences?.preferred_voice;
+      if (savedVoice && els.voiceSelect) {
+        state.preferredVoiceName = savedVoice;
+        if ([...els.voiceSelect.options].some((o) => o.value === savedVoice)) {
+          els.voiceSelect.value = savedVoice;
+        }
+      }
+      if (!state.privateLessonActive && els.btnPrivateLessonLabel && plan) {
+        const tName = plan.teacher_name || "Emma";
+        const isContinue = Boolean(plan.has_resumable_checkpoint || plan.is_returning);
+        els.btnPrivateLessonLabel.textContent = isContinue
+          ? `המשך שיעור פרטי (${tName})`
+          : `שיעור פרטי (${tName})`;
+        if (els.btnPrivateLesson && plan.plan_summary_en) {
+          els.btnPrivateLesson.title = plan.plan_summary_en;
+        }
+      }
+    } catch (_err) {
+      // Ignore transient error
     }
   }
 
@@ -1824,7 +1862,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           profile_id: state.activeProfileId,
-          start_step_id: state.currentStepId,
+          resume_checkpoint: true,
         }),
       });
       const data = await resp.json();
@@ -3135,6 +3173,13 @@
       els.voiceSelect.addEventListener("change", () => {
         state.preferredVoiceName = els.voiceSelect.value || "";
         window.localStorage.setItem("music_mentor_voice", state.preferredVoiceName);
+        if (state.activeProfileId) {
+          fetch(`/api/profiles/${encodeURIComponent(state.activeProfileId)}/preferences`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ preferred_voice: state.preferredVoiceName }),
+          }).catch(() => {});
+        }
         if ("speechSynthesis" in window) {
           window.speechSynthesis.cancel();
           window.speechSynthesis.speak(
@@ -3312,7 +3357,12 @@
         sendPrivateLessonEvent({ event_type: isPaused ? "resume" : "pause" });
       });
     }
-    if (els.btnPlSkip) els.btnPlSkip.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "skip" }));
+    if (els.btnPlSkip) {
+      els.btnPlSkip.addEventListener("click", () => {
+        const kind = els.btnPlSkip.dataset.skipKind === "skip_review" ? "skip_review" : "skip";
+        sendPrivateLessonEvent({ event_type: kind });
+      });
+    }
     if (els.btnPlStop) els.btnPlStop.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "stop" }));
     if (els.btnPlContinueGuided) {
       els.btnPlContinueGuided.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "continue_guided" }));
