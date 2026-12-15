@@ -10,6 +10,7 @@ from typing import Any
 
 from app.midi.normalizer import MidiStreamNormalizer, NormalizedMidiEvent
 from app.midi.pygame_adapter import MidiDeviceInfo, PygameMidiInput, list_midi_input_devices
+from app.midi.winmm_adapter import WinMMMidiInput
 
 
 @dataclass(frozen=True)
@@ -128,13 +129,28 @@ class MidiBridgeService:
         allowed_channels: set[int] | None = None,
     ) -> MidiConnectionStatus:
         self.disconnect()
-        adapter = PygameMidiInput(
-            device_name,
-            allowed_channels=allowed_channels,
-            midi_backend=self._midi_backend,
-            clock=self._clock,
-        )
-        adapter.start()
+        adapter: PygameMidiInput | WinMMMidiInput
+        backend_label = "pygame.midi"
+        try:
+            adapter = PygameMidiInput(
+                device_name,
+                allowed_channels=allowed_channels,
+                midi_backend=self._midi_backend,
+                clock=self._clock,
+            )
+            adapter.start()
+        except RuntimeError as pygame_exc:
+            # Seamless Windows fallback when pygame is not installed on portable PC
+            if self._midi_backend is None and "pygame.midi is not installed" in str(pygame_exc):
+                adapter = WinMMMidiInput(
+                    device_name,
+                    allowed_channels=allowed_channels,
+                    clock=self._clock,
+                )
+                adapter.start()
+                backend_label = "winmm_native"
+            else:
+                raise
         assert adapter.resolved_device is not None
         with self._lock:
             self._adapter = adapter
@@ -146,7 +162,7 @@ class MidiBridgeService:
                 mode="real_hardware",
                 device_name=adapter.resolved_device.name,
                 device_id=adapter.resolved_device.device_id,
-                backend="pygame.midi",
+                backend=backend_label,
                 allowed_channels=sorted(allowed_channels) if allowed_channels is not None else None,
                 hardware_verified_0b=False,
             )
@@ -285,8 +301,7 @@ class MidiBridgeService:
             if self._adapter is not None:
                 released = self._adapter.stop()
                 self._adapter = None
-                if not simulated:
-                    self._hw_stats["disconnect_events"] += 1
+                self._hw_stats["disconnect_events"] += 1
             thread = self._poll_thread
             self._poll_thread = None
             self._status = MidiConnectionStatus(

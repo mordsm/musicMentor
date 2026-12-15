@@ -39,11 +39,20 @@ pause
 exit /b 1
 
 :setup_with_uv
-echo Using uv to create .venv and install pygame.midi...
+echo Using uv to create .venv and install optional pygame.midi...
 echo Running: uv sync --extra midi >> "%LOG%"
 uv sync --extra midi >> "%LOG%" 2>&1
-if errorlevel 1 goto :uv_failed
-goto :check_pygame
+if not errorlevel 1 goto :check_pygame
+echo [NOTE] uv sync --extra midi skipped - falling back to base .venv with native Windows WinMM MIDI...
+echo Fallback: uv sync >> "%LOG%"
+uv sync >> "%LOG%" 2>&1
+if not errorlevel 1 goto :check_pygame
+echo [NOTE] uv sync failed - trying system Python...
+where py >nul 2>&1
+if not errorlevel 1 goto :setup_with_py
+where python >nul 2>&1
+if not errorlevel 1 goto :setup_with_python
+goto :uv_failed
 
 :uv_failed
 echo [ERROR] uv sync failed. Details from %LOG%:
@@ -91,19 +100,18 @@ pause
 exit /b 1
 
 :install_pygame_pip
-echo [2/3] Installing pygame for live USB MIDI support...
-"%VENV_PY%" -m pip install --upgrade pip >> "%LOG%" 2>&1
+echo [2/3] Installing optional pygame MIDI backend (native Windows WinMM MIDI is already built-in)...
 "%VENV_PY%" -m pip install "pygame>=2.6" >> "%LOG%" 2>&1
 if not errorlevel 1 goto :check_pygame
-echo [WARNING] Could not install pygame automatically. Check internet connection.
-echo [WARNING] pip install pygame failed >> "%LOG%"
+echo [NOTE] pygame was not installed - Music Mentor will use built-in Windows WinMM MIDI automatically.
+echo [NOTE] pip install pygame skipped; native WinMM fallback active >> "%LOG%"
 
 :check_pygame
 if not exist "%VENV_PY%" goto :venv_failed
 "%VENV_PY%" -c "import pygame.midi" >nul 2>&1
 if not errorlevel 1 goto :run_server
-echo [NOTE] pygame.midi not installed yet; attempting install...
-"%VENV_PY%" -m pip install "pygame>=2.6" >> "%LOG%" 2>&1
+echo [NOTE] Using built-in Windows WinMM MIDI (no extra install required).
+echo [NOTE] Using native WinMM MIDI backend >> "%LOG%"
 
 :run_server
 echo.

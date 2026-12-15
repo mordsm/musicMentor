@@ -12,6 +12,7 @@ from app.midi.pygame_adapter import (
     find_input_device_by_name,
     list_midi_input_devices,
 )
+from app.midi.winmm_adapter import WinMMMidiInput
 
 __all__ = [
     "MidiBridgeService",
@@ -21,6 +22,7 @@ __all__ = [
     "NormalizedMidiEvent",
     "PygameMidiInput",
     "SYSTEM_REALTIME_STATUSES",
+    "WinMMMidiInput",
     "find_input_device_by_name",
     "list_midi_input_devices",
 ]

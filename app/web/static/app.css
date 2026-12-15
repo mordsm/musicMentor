@@ -416,6 +416,12 @@ body {
   border-color: var(--error-border);
 }
 
+.dialog-midi-bar {
+  margin-bottom: 12px;
+  width: 100%;
+  justify-content: center;
+}
+
 .sim-details {
   margin-top: 14px;
   padding-top: 12px;

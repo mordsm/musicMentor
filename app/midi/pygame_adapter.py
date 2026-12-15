@@ -99,7 +99,7 @@ def list_midi_input_devices(*, refresh: bool = True, midi_backend: Any | None = 
             import pygame.midi as pmidi  # type: ignore[import-not-found]
             backend = pmidi
         except ImportError:
-            return _list_winmm_input_devices(), "winmm_readonly"
+            return _list_winmm_input_devices(), "winmm_native"
 
     if refresh:
         try:

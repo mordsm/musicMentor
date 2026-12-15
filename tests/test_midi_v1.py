@@ -190,3 +190,79 @@ def test_midi_bridge_simulated_events_and_disconnect_release_notes() -> None:
     assert disconnect_msgs[0]["released_notes"] == [60]
     assert disconnect_msgs[0]["simulated"] is True
     bridge.unsubscribe(sub)
+
+
+def test_midi_bridge_falls_back_to_winmm_when_pygame_unavailable(monkeypatch) -> None:
+    import time
+    import app.midi.bridge as bridge_mod
+
+    class FakeWinMMInput:
+        def __init__(self, device_name: str, *, allowed_channels=None, clock=None) -> None:
+            self.device_name = device_name
+            self.allowed_channels = allowed_channels
+            self.normalizer = MidiStreamNormalizer(
+                allowed_channels=allowed_channels,
+                source="winmm_midi",
+                simulated=False,
+            )
+            self.resolved_device = MidiDeviceInfo(0, device_name, "WinMM", True, False)
+            self._running = False
+            self._emitted = False
+
+        @property
+        def is_running(self) -> bool:
+            return self._running
+
+        def start(self) -> None:
+            self._running = True
+
+        def poll_raw_events(self, max_events: int = 64):
+            if not self._emitted:
+                self._emitted = True
+                ev = self.normalizer.process_packet([0x90, 60, 100, 0], 10, 0.05)
+                return [ev] if ev is not None else []
+            return []
+
+        def stop(self):
+            self._running = False
+            return []
+
+    class MissingPygameInput:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        def start(self) -> None:
+            raise RuntimeError("pygame.midi is not installed")
+
+    monkeypatch.setattr(bridge_mod, "PygameMidiInput", MissingPygameInput)
+    monkeypatch.setattr(bridge_mod, "WinMMMidiInput", FakeWinMMInput)
+
+    bridge = MidiBridgeService()
+    sub = bridge.subscribe()
+    _ = sub.get_nowait()  # initial status
+
+    status = bridge.connect_hardware("USB2.0-MIDI")
+    assert status.mode == "real_hardware"
+    assert status.backend == "winmm_native"
+    assert status.device_name == "USB2.0-MIDI"
+
+    # Wait briefly for poll loop to deliver the note_on event
+    received = []
+    deadline = time.monotonic() + 1.0
+    while time.monotonic() < deadline:
+        try:
+            msg = sub.get(timeout=0.05)
+            received.append(msg)
+            if msg.get("type") == "midi_event":
+                break
+        except Exception:
+            pass
+
+    note_events = [m for m in received if m.get("type") == "midi_event"]
+    assert len(note_events) == 1
+    assert note_events[0]["event"]["pitch"] == 60
+    assert note_events[0]["event"]["source"] == "winmm_midi"
+    assert note_events[0]["event"]["simulated"] is False
+
+    bridge.disconnect()
+    bridge.unsubscribe(sub)

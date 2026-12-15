@@ -158,6 +158,7 @@
     // Dialogs
     diagnosisDialog: document.getElementById("diagnosis-dialog"),
     diagTimer: document.getElementById("diag-timer"),
+    diagMidiStatus: document.getElementById("diag-midi-status"),
     diagTaskTitle: document.getElementById("diag-task-title"),
     diagTaskInstruction: document.getElementById("diag-task-instruction"),
     diagCapturedList: document.getElementById("diag-captured-list"),
@@ -863,6 +864,15 @@
     state.diagTaskIndex = 0;
     state.diagStartPerfS = performance.now() / 1000.0;
     state.diagCapturedByTask = {};
+    if (els.diagMidiStatus) {
+      els.diagMidiStatus.textContent =
+        state.midiStatus.mode === "real_hardware"
+          ? `● אורגן מחובר: ${state.midiStatus.device_name} — אפשר לנגן ישירות באורגן`
+          : "בודק חיבור אורגן… ניתן גם ללחוץ על כפתורי התווים למטה";
+    }
+    if (state.midiStatus.mode !== "real_hardware") {
+      refreshMidiDevices({ autoConnect: true });
+    }
     renderDiagnosisTask();
 
     if (diagCountdownInterval) window.clearInterval(diagCountdownInterval);
@@ -875,13 +885,16 @@
     els.diagnosisDialog.showModal();
   }
 
-  function closeDiagnosisDialog() {
+  function closeDiagnosisDialog({ resumeWait = true } = {}) {
     state.diagOpen = false;
     if (diagCountdownInterval) {
       window.clearInterval(diagCountdownInterval);
       diagCountdownInterval = null;
     }
     if (els.diagnosisDialog.open) els.diagnosisDialog.close();
+    if (resumeWait && state.mode === "wait_for_note" && state.piece) {
+      startPracticeAttempt();
+    }
   }
 
   function recordDiagnosisPitch(pitch) {
@@ -909,7 +922,7 @@
       }),
     });
     const data = await resp.json();
-    closeDiagnosisDialog();
+    closeDiagnosisDialog({ resumeWait: false });
 
     if (data.profile) {
       state.activeProfile = data.profile;
@@ -1590,6 +1603,12 @@
       simDrawer.hidden = isReal;
     }
 
+    if (els.diagMidiStatus) {
+      els.diagMidiStatus.textContent = isReal
+        ? `● אורגן מחובר: ${state.midiStatus.device_name} — אפשר לנגן ישירות באורגן`
+        : "אין אורגן מחובר כרגע — ניתן ללחוץ על כפתורי התווים למטה או לחבר אורגן קודם";
+    }
+
     if (errorMessage) {
       els.midiStatusPill.textContent = `שגיאת חיבור MIDI: ${errorMessage}`;
       return;
@@ -1606,7 +1625,39 @@
     }
   }
 
-  async function refreshMidiDevices() {
+  async function connectMidiDevice(deviceName, channelValue = "") {
+    if (!deviceName) return false;
+    els.btnMidiConnect.disabled = true;
+    els.midiStatusPill.dataset.error = "false";
+    els.midiStatusPill.textContent = `מתחבר אל ${deviceName}…`;
+    try {
+      const resp = await fetch("/api/midi/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          device_name: deviceName,
+          channel: channelValue === "" ? null : Number(channelValue),
+        }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.status) {
+        updateMidiStatusUI(data.status);
+        announce(`חובר להתקן ${data.status.device_name}`);
+        return true;
+      }
+      const errMsg = data.error || "חיבור MIDI נכשל.";
+      updateMidiStatusUI(state.midiStatus, { errorMessage: errMsg });
+      setFeedback({ tone: "error", headline: `שגיאת חיבור MIDI: ${errMsg}` });
+      return false;
+    } catch (err) {
+      updateMidiStatusUI(state.midiStatus, { errorMessage: String(err) });
+      return false;
+    } finally {
+      els.btnMidiConnect.disabled = !els.midiDeviceSelect.value;
+    }
+  }
+
+  async function refreshMidiDevices({ autoConnect = false } = {}) {
     try {
       const resp = await fetch("/api/midi/devices", { cache: "no-store" });
       const data = await resp.json();
@@ -1628,6 +1679,11 @@
         els.btnMidiConnect.disabled = false;
       }
       updateMidiStatusUI(data.status, { detectedDevicesCount: devices.length });
+
+      // Auto-connect first detected physical MIDI organ on startup so learner can play immediately!
+      if (autoConnect && devices.length > 0 && (!data.status || data.status.mode !== "real_hardware")) {
+        await connectMidiDevice(devices[0].name, els.midiChannelSelect.value);
+      }
     } catch (_err) {
       els.btnMidiConnect.disabled = true;
     }
@@ -1745,12 +1801,12 @@
         action: "לחץ ״התחל ניסיון״ או נגן חופשי במקלדת/אורגן.",
       });
     } else if (nextMode === "wait_for_note") {
-      els.playbackStateText.textContent = "מוכן למצב המתנה לתו נכון";
-      setFeedback({
-        tone: "neutral",
-        headline: "לימוד בהמתנה לתו נכון — ללא לחץ זמן וללא ציון קצב.",
-        action: "לחץ ״התחל ניסיון״. תו שגוי יירשם ויציג הכוונה בלי לקדם.",
-      });
+      renderStaff();
+      renderVirtualKeyboard();
+      // Auto-listen immediately in wait_for_note (no timer/count-in — learner can play right away!)
+      startPracticeAttempt();
+      announce(`עברת למצב: ${MODE_LABELS[nextMode]}`);
+      return;
     } else if (nextMode === "rhythm_practice") {
       els.playbackStateText.textContent = "מוכן לתרגול קצב";
       setFeedback({
@@ -1804,6 +1860,9 @@
     state.selectedPhraseIndex = clamped;
     renderPhraseButtons();
     renderStaff();
+    if (state.mode === "wait_for_note") {
+      startPracticeAttempt();
+    }
     announce(`נבחר מקטע: ${options[clamped].title_he}`);
   }
 
@@ -1898,6 +1957,10 @@
     });
     els.btnDiagSkip.addEventListener("click", () => submitDiagnosis({ skipped: true }));
     els.btnDiagClose.addEventListener("click", () => closeDiagnosisDialog());
+    els.diagnosisDialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      closeDiagnosisDialog();
+    });
 
     // Optional post-attempt enjoyment rating (1-5)
     document.querySelectorAll(".enjoy-btn").forEach((btn) => {
@@ -1928,38 +1991,17 @@
       btn.addEventListener("click", () => setMode(btn.dataset.mode));
     });
 
-    els.btnMidiRefresh.addEventListener("click", () => refreshMidiDevices());
+    els.btnMidiRefresh.addEventListener("click", () => refreshMidiDevices({ autoConnect: false }));
     els.btnMidiConnect.addEventListener("click", async () => {
-      const name = els.midiDeviceSelect.value;
-      if (!name) return;
-      const channel = els.midiChannelSelect.value;
-      els.btnMidiConnect.disabled = true;
-      els.midiStatusPill.dataset.error = "false";
-      els.midiStatusPill.textContent = `מתחבר אל ${name}…`;
-      try {
-        const resp = await fetch("/api/midi/connect", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ device_name: name, channel: channel === "" ? null : Number(channel) }),
+      const ok = await connectMidiDevice(els.midiDeviceSelect.value, els.midiChannelSelect.value);
+      if (ok && state.midiStatus.device_name) {
+        setFeedback({
+          tone: "success",
+          headline: `האורגן ${state.midiStatus.device_name} מחובר ומוכן לנגינה!`,
+          action: state.mode === "wait_for_note"
+            ? "מצב המתנה לתו נכון כבר פעיל — פשוט נגן את התו המסומן בחמשה."
+            : "לחץ על כל קליד באורגן כדי לראות קליטה חיה, או לחץ ״התחל ניסיון״.",
         });
-        const data = await resp.json();
-        if (resp.ok && data.status) {
-          updateMidiStatusUI(data.status);
-          setFeedback({
-            tone: "success",
-            headline: `האורגן ${data.status.device_name} מחובר ומוכן לנגינה!`,
-            action: "לחץ על כל קליד באורגן כדי לראות קליטה חיה, או לחץ ״התחל ניסיון״.",
-          });
-          announce(`חובר להתקן ${data.status.device_name}`);
-        } else {
-          const errMsg = data.error || "חיבור MIDI נכשל.";
-          updateMidiStatusUI(state.midiStatus, { errorMessage: errMsg });
-          setFeedback({ tone: "error", headline: `שגיאת חיבור MIDI: ${errMsg}` });
-        }
-      } catch (err) {
-        updateMidiStatusUI(state.midiStatus, { errorMessage: String(err) });
-      } finally {
-        els.btnMidiConnect.disabled = !els.midiDeviceSelect.value;
       }
     });
     els.btnMidiDisconnect.addEventListener("click", async () => {
@@ -2075,7 +2117,7 @@
     updateToggleVisual(els.btnReducedMotion, state.reducedMotion);
     bindEvents();
     connectMidiSse();
-    refreshMidiDevices();
+    refreshMidiDevices({ autoConnect: true });
 
     try {
       const lessonResp = await fetch("/api/lesson/first", { cache: "no-store" });
