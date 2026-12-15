@@ -1269,6 +1269,24 @@
       els.midiStatusPill.dataset.connected = "true";
       els.midiStatusPill.dataset.error = "false";
       els.midiStatusPill.textContent = `● אורגן מחובר: ${state.midiStatus.device_name} · נקלט: ${noteHe} (MIDI ${ev.pitch}, ערוץ ${chDisplay})`;
+      if (typeof ev.server_wall_ms === "number") {
+        const srvWall = ev.server_wall_ms;
+        window.requestAnimationFrame(() => {
+          const visualLatencyMs = Math.max(0, Date.now() - srvWall);
+          const acInfo = audioCtx
+            ? {
+                base_latency_ms: typeof audioCtx.baseLatency === "number" ? Number((audioCtx.baseLatency * 1000).toFixed(2)) : null,
+                output_latency_ms: typeof audioCtx.outputLatency === "number" ? Number((audioCtx.outputLatency * 1000).toFixed(2)) : null,
+                sample_rate: audioCtx.sampleRate,
+              }
+            : null;
+          fetch("/api/midi/gate-0b-visual-latency", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ latency_ms: visualLatencyMs, audio_context_info: acInfo }),
+          }).catch(() => {});
+        });
+      }
     }
 
     if (!state.practiceActive) {

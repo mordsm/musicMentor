@@ -234,6 +234,10 @@ def create_mentor_web_handler(
                 self._write_json(HTTPStatus.OK, bridge.list_devices())
                 return
 
+            if path == "/api/midi/gate-0b-stats":
+                self._write_json(HTTPStatus.OK, {"gate_0b": bridge.get_gate_0b_stats()})
+                return
+
             if path == "/api/midi/stream":
                 self._handle_midi_sse()
                 return
@@ -393,6 +397,17 @@ def create_mentor_web_handler(
             if path == "/api/midi/disconnect":
                 status = bridge.disconnect()
                 self._write_json(HTTPStatus.OK, {"status": status.to_dict()})
+                return
+
+            if path == "/api/midi/gate-0b-visual-latency":
+                try:
+                    lat = float(payload.get("latency_ms", -1))
+                    ac_info = payload.get("audio_context_info")
+                    bridge.record_visual_latency(lat, audio_context_info=ac_info if isinstance(ac_info, dict) else None)
+                except (TypeError, ValueError) as exc:
+                    self._write_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                self._write_json(HTTPStatus.OK, {"recorded": True})
                 return
 
             if path == "/api/midi/simulate":

@@ -49,6 +49,25 @@ class MidiBridgeService:
 
         self._sim_normalizer = MidiStreamNormalizer(source="simulated_midi", simulated=True)
         self._sim_origin_s = float(clock())
+        self._hw_connected_since_s: float | None = None
+        self._hw_stats: dict[str, Any] = {
+            "device_name": None,
+            "note_on_count": 0,
+            "note_off_count": 0,
+            "vel0_note_off_count": 0,
+            "channels_seen": set(),
+            "min_pitch": None,
+            "max_pitch": None,
+            "overlap_count": 0,
+            "same_timestamp_pairs": 0,
+            "rapid_repeat_le_80ms_count": 0,
+            "last_note_on_ts_ms": None,
+            "last_note_off_by_pitch_s": {},
+            "disconnect_events": 0,
+            "connect_events": 0,
+            "visual_latency_ms": [],
+            "audio_context_info": None,
+        }
         self._status = MidiConnectionStatus(
             mode="disconnected",
             device_name=None,
@@ -120,6 +139,9 @@ class MidiBridgeService:
         with self._lock:
             self._adapter = adapter
             self._stop_event.clear()
+            self._hw_connected_since_s = float(self._clock())
+            self._hw_stats["device_name"] = adapter.resolved_device.name
+            self._hw_stats["connect_events"] += 1
             self._status = MidiConnectionStatus(
                 mode="real_hardware",
                 device_name=adapter.resolved_device.name,
@@ -145,8 +167,85 @@ class MidiBridgeService:
                 self._handle_disconnect(str(exc), simulated=False)
                 break
             for ev in events:
-                self._publish({"type": "midi_event", "event": ev.to_dict()})
+                payload = ev.to_dict()
+                payload["server_wall_ms"] = round(time.time() * 1000.0, 2)
+                self._record_hw_event(ev)
+                self._publish({"type": "midi_event", "event": payload})
             time.sleep(0.002)
+
+    def _record_hw_event(self, ev: NormalizedMidiEvent) -> None:
+        if ev.simulated:
+            return
+        with self._lock:
+            s = self._hw_stats
+            s["channels_seen"].add(ev.channel)
+            if s["min_pitch"] is None or ev.pitch < s["min_pitch"]:
+                s["min_pitch"] = ev.pitch
+            if s["max_pitch"] is None or ev.pitch > s["max_pitch"]:
+                s["max_pitch"] = ev.pitch
+            if ev.kind == "note_on":
+                s["note_on_count"] += 1
+                if ev.overlapped:
+                    s["overlap_count"] += 1
+                if s["last_note_on_ts_ms"] is not None and ev.device_ts_ms == s["last_note_on_ts_ms"]:
+                    s["same_timestamp_pairs"] += 1
+                s["last_note_on_ts_ms"] = ev.device_ts_ms
+                prev_off = s["last_note_off_by_pitch_s"].get(ev.pitch)
+                if prev_off is not None and 0.0 <= (ev.host_monotonic_s - prev_off) <= 0.080:
+                    s["rapid_repeat_le_80ms_count"] += 1
+            else:
+                s["note_off_count"] += 1
+                if (ev.raw_status & 0xF0) == 0x90 and ev.velocity == 0:
+                    s["vel0_note_off_count"] += 1
+                s["last_note_off_by_pitch_s"][ev.pitch] = ev.host_monotonic_s
+
+    def record_visual_latency(self, latency_ms: float, *, audio_context_info: dict[str, object] | None = None) -> None:
+        with self._lock:
+            if 0.0 <= latency_ms <= 5000.0:
+                self._hw_stats["visual_latency_ms"].append(round(float(latency_ms), 2))
+            if audio_context_info is not None:
+                self._hw_stats["audio_context_info"] = audio_context_info
+
+    def get_gate_0b_stats(self) -> dict[str, object]:
+        with self._lock:
+            s = self._hw_stats
+            norm = self._adapter.normalizer if self._adapter is not None else None
+            uptime_s = (
+                round(float(self._clock()) - self._hw_connected_since_s, 1)
+                if self._hw_connected_since_s is not None and self._status.mode == "real_hardware"
+                else 0.0
+            )
+            samples = sorted(s["visual_latency_ms"])
+            n = len(samples)
+            vis_summary = {
+                "samples": n,
+                "median_ms": samples[n // 2] if n else None,
+                "p95_ms": samples[min(n - 1, int(n * 0.95))] if n >= 100 else None,
+                "max_ms": samples[-1] if n else None,
+                "target_p95_ms": 100.0,
+                "gate_100_samples_met": n >= 100,
+            }
+            return {
+                "device_name": s["device_name"],
+                "mode": self._status.mode,
+                "connected_duration_s": uptime_s,
+                "stability_5min_met": uptime_s >= 300.0,
+                "connect_events": s["connect_events"],
+                "disconnect_events": s["disconnect_events"],
+                "note_on_count": s["note_on_count"],
+                "note_off_count": s["note_off_count"],
+                "vel0_note_off_count": s["vel0_note_off_count"],
+                "channels_seen": sorted(s["channels_seen"]),
+                "pitch_range": [s["min_pitch"], s["max_pitch"]] if s["min_pitch"] is not None else None,
+                "overlap_count": s["overlap_count"],
+                "same_timestamp_pairs": s["same_timestamp_pairs"],
+                "rapid_repeat_le_80ms_count": s["rapid_repeat_le_80ms_count"],
+                "filtered_realtime_count": norm.filtered_realtime_count if norm else 0,
+                "filtered_control_count": norm.filtered_control_count if norm else 0,
+                "sustain_pedal_down": norm.sustain_pedal_down if norm else False,
+                "capture_to_visual_ms": vis_summary,
+                "audio_context_info": s["audio_context_info"],
+            }
 
     def _handle_disconnect(self, reason: str, *, simulated: bool) -> None:
         with self._lock:
@@ -154,6 +253,8 @@ class MidiBridgeService:
             if self._adapter is not None:
                 released = self._adapter.stop()
                 self._adapter = None
+                if not simulated:
+                    self._hw_stats["disconnect_events"] += 1
             elif simulated:
                 released = self._sim_normalizer.release_all_active_notes(float(self._clock()) - self._sim_origin_s)
             self._status = MidiConnectionStatus(
@@ -184,6 +285,8 @@ class MidiBridgeService:
             if self._adapter is not None:
                 released = self._adapter.stop()
                 self._adapter = None
+                if not simulated:
+                    self._hw_stats["disconnect_events"] += 1
             thread = self._poll_thread
             self._poll_thread = None
             self._status = MidiConnectionStatus(
