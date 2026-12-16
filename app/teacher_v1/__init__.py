@@ -13,6 +13,7 @@ from app.teacher_v1.models import (
 )
 from app.teacher_v1.orchestrator import LessonSession, TeacherOrchestrator
 from app.teacher_v1.policy import ActiveGuidedAttempt, PolicyOutcome, build_targeted_micro_segment
+from app.teacher_v1.voice import VoiceCommandParseResult, parse_english_voice_command
 
 __all__ = [
     "ActiveGuidedAttempt",
@@ -28,8 +29,10 @@ __all__ = [
     "PolicyOutcome",
     "TeacherConfig",
     "TeacherOrchestrator",
+    "VoiceCommandParseResult",
     "build_targeted_micro_segment",
     "describe_melodic_contour",
     "friendly_pitch_name",
+    "parse_english_voice_command",
     "plan_next_lesson",
 ]

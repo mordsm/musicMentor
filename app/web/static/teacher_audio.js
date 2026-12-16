@@ -20,6 +20,8 @@
       minWatchdogMs = 2800,
       maxWatchdogMs = 14000,
       captionFallbackMs = 850,
+      onAudioStart = null,
+      onAudioEnd = null,
     }) {
       this._createUtterance = createUtterance;
       this._isVoiceEnabled = isVoiceEnabled;
@@ -28,6 +30,8 @@
       this._minWatchdogMs = minWatchdogMs;
       this._maxWatchdogMs = maxWatchdogMs;
       this._captionFallbackMs = captionFallbackMs;
+      this._onAudioStart = typeof onAudioStart === "function" ? onAudioStart : null;
+      this._onAudioEnd = typeof onAudioEnd === "function" ? onAudioEnd : null;
       this._activeToken = 0;
       this._watchdogTimer = null;
       this._captionTimer = null;
@@ -83,6 +87,7 @@
       if (typeof this._stopDemo === "function") {
         this._stopDemo();
       }
+      if (this._onAudioEnd) this._onAudioEnd();
     }
 
     speak(text, token) {
@@ -158,52 +163,59 @@
       // Cancel any prior speech/demo before executing the new authoritative directive
       this.cancelAll(token);
       this._activeToken = token;
+      if (this._onAudioStart) this._onAudioStart();
 
-      if (directive.action === "speak") {
-        const res = await this.speak(directive.speech_text, token);
-        if (token === this._activeToken && res.completed && typeof onSpeechComplete === "function") {
-          onSpeechComplete(token);
-        }
-        return;
-      }
-
-      if (directive.action === "demo") {
-        if (token !== this._activeToken) return;
-        this._isDemonstrating = true;
-        try {
-          const finished = await this._runDemo({
-            tempoScale: directive.demo_tempo_scale || 1.0,
-            eventIndices: directive.demo_event_indices || [],
-            token,
-          });
-          this._isDemonstrating = false;
-          if (token === this._activeToken && finished && typeof onDemoComplete === "function") {
-            onDemoComplete(token);
+      try {
+        if (directive.action === "speak") {
+          const res = await this.speak(directive.speech_text, token);
+          if (token === this._activeToken && res.completed && typeof onSpeechComplete === "function") {
+            onSpeechComplete(token);
           }
-        } catch (_err) {
-          this._isDemonstrating = false;
+          return;
         }
-        return;
-      }
 
-      if (directive.action === "speak_then_demo") {
-        // Strict sequential handoff: speak completes BEFORE demo begins!
-        const res = await this.speak(directive.speech_text, token);
-        if (token !== this._activeToken || !res.completed) return;
-
-        this._isDemonstrating = true;
-        try {
-          const finished = await this._runDemo({
-            tempoScale: directive.demo_tempo_scale || 1.0,
-            eventIndices: directive.demo_event_indices || [],
-            token,
-          });
-          this._isDemonstrating = false;
-          if (token === this._activeToken && finished && typeof onDemoComplete === "function") {
-            onDemoComplete(token);
+        if (directive.action === "demo") {
+          if (token !== this._activeToken) return;
+          this._isDemonstrating = true;
+          try {
+            const finished = await this._runDemo({
+              tempoScale: directive.demo_tempo_scale || 1.0,
+              eventIndices: directive.demo_event_indices || [],
+              token,
+            });
+            this._isDemonstrating = false;
+            if (token === this._activeToken && finished && typeof onDemoComplete === "function") {
+              onDemoComplete(token);
+            }
+          } catch (_err) {
+            this._isDemonstrating = false;
           }
-        } catch (_err) {
-          this._isDemonstrating = false;
+          return;
+        }
+
+        if (directive.action === "speak_then_demo") {
+          // Strict sequential handoff: speak completes BEFORE demo begins!
+          const res = await this.speak(directive.speech_text, token);
+          if (token !== this._activeToken || !res.completed) return;
+
+          this._isDemonstrating = true;
+          try {
+            const finished = await this._runDemo({
+              tempoScale: directive.demo_tempo_scale || 1.0,
+              eventIndices: directive.demo_event_indices || [],
+              token,
+            });
+            this._isDemonstrating = false;
+            if (token === this._activeToken && finished && typeof onDemoComplete === "function") {
+              onDemoComplete(token);
+            }
+          } catch (_err) {
+            this._isDemonstrating = false;
+          }
+        }
+      } finally {
+        if (token === this._activeToken && this._onAudioEnd) {
+          this._onAudioEnd();
         }
       }
     }

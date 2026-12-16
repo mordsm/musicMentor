@@ -220,6 +220,10 @@
     plReviewActions: document.getElementById("pl-review-actions"),
     btnPlRepeat: document.getElementById("btn-pl-repeat"),
     btnPlSlower: document.getElementById("btn-pl-slower"),
+    btnPlExplain: document.getElementById("btn-pl-explain"),
+    btnPlFinger: document.getElementById("btn-pl-finger"),
+    btnPlChallenge: document.getElementById("btn-pl-challenge"),
+    btnPlVoice: document.getElementById("btn-pl-voice"),
     btnPlPause: document.getElementById("btn-pl-pause"),
     btnPlSkip: document.getElementById("btn-pl-skip"),
     btnPlStop: document.getElementById("btn-pl-stop"),
@@ -1657,6 +1661,38 @@
     END: "Lesson Ended",
   };
 
+  let teacherVoice = null;
+
+  function getTeacherVoice() {
+    if (!teacherVoice && typeof window.TeacherVoiceCommandController === "function") {
+      teacherVoice = new window.TeacherVoiceCommandController({
+        isTeacherAudioBusy: () => Boolean(teacherAudio && teacherAudio.isBusy),
+        onTranscript: (transcript) => {
+          if (!state.privateLessonActive) return;
+          sendPrivateLessonEvent({
+            event_type: "voice_command",
+            transcript,
+            during_teacher_speech: Boolean(teacherAudio && teacherAudio.isBusy),
+          });
+        },
+        onStatusChange: ({ status, label, enabled, supported }) => {
+          if (!els.btnPlVoice) return;
+          els.btnPlVoice.setAttribute("aria-pressed", String(Boolean(enabled)));
+          els.btnPlVoice.dataset.voiceStatus = status || "off";
+          els.btnPlVoice.textContent = label || "🎙 Mic Off";
+          if (!supported) {
+            els.btnPlVoice.title = "Voice recognition unavailable in this browser — all buttons remain active.";
+          }
+        },
+      });
+      if (els.btnPlVoice && !teacherVoice.isSupported) {
+        els.btnPlVoice.textContent = "🎙 Voice N/A";
+        els.btnPlVoice.title = "Browser voice recognition unavailable — all buttons work without a microphone.";
+      }
+    }
+    return teacherVoice;
+  }
+
   function getTeacherAudio() {
     if (!teacherAudio && typeof window.TeacherAudioCoordinator === "function") {
       teacherAudio = new window.TeacherAudioCoordinator({
@@ -1665,6 +1701,12 @@
         runDemo: ({ tempoScale, eventIndices }) =>
           startDemo(tempoScale, { isHint: false, eventIndices, fromTeacher: true }),
         stopDemo: () => stopDemo(false),
+        onAudioStart: () => {
+          if (teacherVoice) teacherVoice.suspendForTeacherAudio();
+        },
+        onAudioEnd: () => {
+          if (teacherVoice) teacherVoice.resumeAfterTeacherAudio();
+        },
       });
     }
     return teacherAudio;
@@ -1684,6 +1726,7 @@
     if (els.teacherPrompt) els.teacherPrompt.hidden = isActive;
 
     if (!isActive) {
+      if (teacherVoice && teacherVoice.isEnabled) teacherVoice.disable();
       if (pl.decision?.directive?.caption_text) {
         setFeedback({ tone: "neutral", headline: pl.decision.directive.caption_text });
       }
@@ -1896,6 +1939,7 @@
 
   async function exitPrivateLessonSilently() {
     if (!state.privateLessonActive) return;
+    if (teacherVoice && teacherVoice.isEnabled) teacherVoice.disable();
     const coord = getTeacherAudio();
     if (coord) coord.cancelAll();
     state.privateLessonActive = false;
@@ -3351,6 +3395,17 @@
     }
     if (els.btnPlRepeat) els.btnPlRepeat.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "repeat_demo" }));
     if (els.btnPlSlower) els.btnPlSlower.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "slower_demo" }));
+    if (els.btnPlExplain) els.btnPlExplain.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "explain_again" }));
+    if (els.btnPlFinger) els.btnPlFinger.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "ask_finger" }));
+    if (els.btnPlChallenge) els.btnPlChallenge.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "increase_challenge" }));
+    if (els.btnPlVoice) {
+      els.btnPlVoice.addEventListener("click", () => {
+        const vc = getTeacherVoice();
+        if (!vc) return;
+        if (vc.isEnabled) vc.disable();
+        else vc.enable();
+      });
+    }
     if (els.btnPlPause) {
       els.btnPlPause.addEventListener("click", () => {
         const isPaused = state.privateLessonState?.state === "PAUSED";

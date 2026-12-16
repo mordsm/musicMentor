@@ -274,4 +274,47 @@ class DialogueGenerator:
             next_goal = str(ctx.get("next_goal_label") or "a brief review without hints")
             return f"{name_prefix}today you worked through {achieved}. Next time we'll start with {next_goal}."
 
+        if intent == "explain_again":
+            note_word = friendly_pitch_name(int(ctx["first_pitch"])) if isinstance(ctx.get("first_pitch"), int) else "the first note"
+            finger = ctx.get("first_finger")
+            finger_part = f" with right-hand finger {finger}" if finger else ""
+            contour = str(ctx.get("contour") or "Take one note at a time.")
+            return f"No problem. {contour} Start on {note_word}{finger_part}, and I'll demonstrate it slowly first."
+
+        if intent == "ask_finger":
+            if ctx.get("blocked_independent"):
+                return "We're in an independent check right now, so hints are off. You can finish or pause anytime."
+            note_word = friendly_pitch_name(int(ctx["expected_pitch"])) if isinstance(ctx.get("expected_pitch"), int) else "this note"
+            finger = ctx.get("expected_finger")
+            if finger:
+                return f"For {note_word}, try right-hand finger {finger}."
+            return f"There isn't a specific finger marked for {note_word}—use whichever finger feels comfortable."
+
+        if intent == "extend_hesitation":
+            return self._pick(
+                [
+                    "Of course—take all the time you need. Play whenever you're ready.",
+                    "No rush at all. I'll wait quietly until you're ready.",
+                ]
+            )
+
+        if intent == "increase_challenge":
+            if ctx.get("to_independent"):
+                return "Sounds good. Let's try an independent check with no hints."
+            return "Good call. Let's reduce the visual hints on screen and try it again."
+
+        if intent == "voice_clarify":
+            return str(ctx.get("clarification_text") or "Could you say that command one more time?")
+
+        if intent == "rhythm_pulse_intro":
+            return "Before the full melody in tempo, let's feel the steady beat. Tap middle C four times at a comfortable slow pace."
+
+        if intent == "rhythm_pulse_complete":
+            if ctx.get("pulse_steady"):
+                return "Nice steady pulse. Next, let's take that slow beat into a short phrase."
+            return "Good start on the pulse. Let's try one more calm four-beat pulse, or move on to the slow phrase."
+
+        if intent == "rhythm_slow_phrase_intro":
+            return "Now let's play the opening phrase slowly with a steady beat."
+
         return str(ctx.get("fallback_text") or "")

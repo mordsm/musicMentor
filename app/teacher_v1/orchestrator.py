@@ -24,6 +24,7 @@ from app.teacher_v1.models import (
     TeacherConfig,
 )
 from app.teacher_v1.policy import ActiveGuidedAttempt, evaluate_hesitation, process_guided_note
+from app.teacher_v1.voice import parse_english_voice_command
 
 _ENGLISH_UNIT_LABELS: dict[str, str] = {
     "step_single_note": "the first four notes: middle C, D, E, and G",
@@ -33,7 +34,7 @@ _ENGLISH_UNIT_LABELS: dict[str, str] = {
     "step_phrase_3": "the third phrase with four steady E notes",
     "step_phrase_4": "the closing phrase back to middle C",
     "step_full_no_tempo": "the complete melody at your own pace",
-    "step_full_with_tempo": "the complete melody with a steady beat",
+    "step_full_rhythm": "the complete melody with a steady beat",
 }
 
 
@@ -72,6 +73,10 @@ class LessonSession:
     review_unit_id: str | None = None
     unresolved_skill_id: str | None = None
     pre_intervention_first_pass: float | None = None
+    last_voice_parse: dict[str, object] | None = None
+    rhythm_stage: str | None = None  # None | "pulse_warmup" | "slow_phrase" | "full_tempo"
+    pulse_tap_times_s: list[float] = field(default_factory=list)
+    last_pulse_evidence: dict[str, object] | None = None
 
 
 class TeacherOrchestrator:
@@ -476,6 +481,9 @@ class TeacherOrchestrator:
             if incoming_token is not None and int(incoming_token) != session.generation_token:
                 return self.get_state(profile_id, ignored=True, ignore_reason="stale_generation_token")
 
+        if event_type == "voice_command":
+            return self._handle_voice_command(session, event, now)
+
         if event_type == "stop":
             return self._handle_stop(session)
 
@@ -506,6 +514,24 @@ class TeacherOrchestrator:
 
         if event_type == "slower_demo":
             return self._begin_explain_and_demo(session, slow_only=True, reason_code="learner_requested_slower")
+
+        if event_type == "explain_again":
+            return self._handle_explain_again(session)
+
+        if event_type == "ask_finger":
+            return self._handle_ask_finger(session)
+
+        if event_type == "extend_hesitation":
+            return self._handle_extend_hesitation(session, now)
+
+        if event_type == "increase_challenge":
+            return self._handle_increase_challenge(session)
+
+        if event_type == "start_rhythm_pulse":
+            return self._handle_start_rhythm_pulse(session, now)
+
+        if event_type == "pulse_tap":
+            return self._handle_pulse_tap(session, event, now)
 
         if event_type == "start_independent":
             return self._begin_independent_check(session)
@@ -1135,6 +1161,289 @@ class TeacherOrchestrator:
 
         return self._begin_explain_and_demo(session, reason_code="advance_to_next_unit")
 
+    # -----------------------------------------------------------------------
+    # Phase 3: Constrained Voice Commands & Gradual Rhythm Instruction (§9, §11)
+    # -----------------------------------------------------------------------
+    def _handle_voice_command(self, session: LessonSession, event: dict[str, Any], now: float) -> dict[str, object]:
+        if session.state in {LessonState.DISCONNECTED, LessonState.END}:
+            return self.get_state(session.profile_id, ignored=True, ignore_reason=f"voice_blocked_in_{session.state.value}")
+
+        # Acoustic-feedback guard (§11): NEVER let teacher speech/demo trigger voice commands!
+        if bool(event.get("during_teacher_speech", False)) or session.state in {
+            LessonState.GREETING,
+            LessonState.EXPLAIN,
+            LessonState.DEMONSTRATE,
+        }:
+            return self.get_state(
+                session.profile_id,
+                ignored=True,
+                ignore_reason="voice_blocked_during_teacher_audio",
+            )
+
+        transcript = str(event.get("transcript") or "")
+        parsed = parse_english_voice_command(transcript)
+        session.last_voice_parse = parsed.to_dict()
+
+        if parsed.status == "matched" and parsed.action:
+            # Dispatch to the exact same authoritative handler as its UI button equivalent!
+            return self.handle_event(session.profile_id, {"event_type": parsed.action})
+
+        if parsed.clarification_text:
+            dlg = self._dialogue_for(session.profile_id)
+            token = self._next_token(session)
+            text = dlg.render("voice_clarify", clarification_text=parsed.clarification_text)
+            decision = Decision(
+                action="clarify_voice_command",
+                target_segment=session.active_segment,
+                hint_level=session.hint_level,
+                tempo=self.config.demo_tempo_scale,
+                reason_code=f"voice_{parsed.status}",
+                utterance_intent="voice_clarify",
+                next_state=session.state,
+                directive=AudioDirective(
+                    generation_token=token,
+                    action="speak",
+                    caption_text=text,
+                    speech_text=text,
+                ),
+            )
+            return self._record_decision(session, decision)
+
+        return self.get_state(session.profile_id, ignored=True, ignore_reason="voice_empty")
+
+    def _handle_explain_again(self, session: LessonSession) -> dict[str, object]:
+        if session.active_segment is None:
+            return self.get_state(session.profile_id)
+        piece = self.pieces_by_id[session.active_segment.piece_id]
+        indexed_notes, _, _ = slice_segment_notes(piece, session.active_segment)
+        first_note = indexed_notes[0][1] if indexed_notes else None
+        contour = describe_melodic_contour([n for _, n in indexed_notes])
+        dlg = self._dialogue_for(session.profile_id)
+        token = self._next_token(session)
+        speech = dlg.render(
+            "explain_again",
+            contour=contour,
+            first_pitch=first_note.pitch if first_note else None,
+            first_finger=first_note.fingering if first_note else None,
+        )
+        decision = Decision(
+            action="explain_again_and_slow_demo",
+            target_segment=session.active_segment,
+            hint_level=session.hint_level.restored_one(),
+            tempo=self.config.slow_demo_tempo_scale,
+            reason_code="learner_requested_explanation",
+            utterance_intent="explain_again",
+            next_state=LessonState.DEMONSTRATE,
+            directive=AudioDirective(
+                generation_token=token,
+                action="speak_then_demo",
+                caption_text=speech,
+                speech_text=speech,
+                demo_tempo_scale=self.config.slow_demo_tempo_scale,
+                demo_event_indices=tuple(idx for idx, _ in indexed_notes),
+            ),
+            highlight_target_key=True,
+            offer_actions=("pause", "skip", "stop"),
+        )
+        session.hint_level = decision.hint_level
+        return self._record_decision(session, decision)
+
+    def _handle_ask_finger(self, session: LessonSession) -> dict[str, object]:
+        dlg = self._dialogue_for(session.profile_id)
+        token = self._next_token(session)
+        # Never leak hints during independent check (H0)!
+        if session.state == LessonState.INDEPENDENT_CHECK:
+            speech = dlg.render("ask_finger", blocked_independent=True)
+            decision = Decision(
+                action="finger_hint_blocked_independent",
+                target_segment=session.active_segment,
+                hint_level=HintLevel.H0,
+                tempo=self.config.demo_tempo_scale,
+                reason_code="independent_no_hints",
+                utterance_intent="ask_finger",
+                next_state=LessonState.INDEPENDENT_CHECK,
+                directive=AudioDirective(
+                    generation_token=token,
+                    action="speak",
+                    caption_text=speech,
+                    speech_text=speech,
+                ),
+                highlight_target_key=False,
+                offer_actions=("finish_independent", "pause", "stop"),
+            )
+            return self._record_decision(session, decision)
+
+        expected_note = None
+        if session.active_attempt is not None and session.active_attempt.current_pair is not None:
+            expected_note = session.active_attempt.current_pair[1]
+        elif session.active_segment is not None:
+            piece = self.pieces_by_id[session.active_segment.piece_id]
+            indexed_notes, _, _ = slice_segment_notes(piece, session.active_segment)
+            if indexed_notes:
+                expected_note = indexed_notes[0][1]
+
+        speech = dlg.render(
+            "ask_finger",
+            expected_pitch=expected_note.pitch if expected_note else None,
+            expected_finger=expected_note.fingering if expected_note else None,
+        )
+        decision = Decision(
+            action="provide_suggested_finger",
+            target_segment=session.active_segment,
+            hint_level=session.hint_level,
+            tempo=self.config.demo_tempo_scale,
+            reason_code="learner_asked_finger",
+            utterance_intent="ask_finger",
+            next_state=session.state,
+            directive=AudioDirective(
+                generation_token=token,
+                action="speak",
+                caption_text=speech,
+                speech_text=speech,
+            ),
+            highlight_target_key=session.hint_level.exposes_target_key,
+        )
+        return self._record_decision(session, decision)
+
+    def _handle_extend_hesitation(self, session: LessonSession, now: float) -> dict[str, object]:
+        # Grant extra quiet grace time without nagging (§11)
+        session.last_activity_s = now + self.config.hesitation_timeout_s
+        if session.active_attempt is not None:
+            session.active_attempt.hesitation_prompted = False
+        dlg = self._dialogue_for(session.profile_id)
+        token = self._next_token(session)
+        speech = dlg.render("extend_hesitation")
+        decision = Decision(
+            action="extend_hesitation_grace",
+            target_segment=session.active_segment,
+            hint_level=session.hint_level,
+            tempo=self.config.demo_tempo_scale,
+            reason_code="learner_asked_for_moment",
+            utterance_intent="extend_hesitation",
+            next_state=session.state,
+            directive=AudioDirective(
+                generation_token=token,
+                action="speak",
+                caption_text=speech,
+                speech_text=speech,
+            ),
+            highlight_target_key=(session.state != LessonState.INDEPENDENT_CHECK and session.hint_level.exposes_target_key),
+        )
+        return self._record_decision(session, decision)
+
+    def _handle_increase_challenge(self, session: LessonSession) -> dict[str, object]:
+        if session.state == LessonState.INDEPENDENT_CHECK:
+            return self.get_state(session.profile_id)
+        if session.hint_level in {HintLevel.H3, HintLevel.H2}:
+            session.hint_level = session.hint_level.faded_one()
+            if session.active_attempt is not None:
+                session.active_attempt.hint_level = session.hint_level
+            dlg = self._dialogue_for(session.profile_id)
+            token = self._next_token(session)
+            speech = dlg.render("increase_challenge", to_independent=False)
+            decision = Decision(
+                action="reduce_hints_for_challenge",
+                target_segment=session.active_segment,
+                hint_level=session.hint_level,
+                tempo=self.config.demo_tempo_scale,
+                reason_code="learner_requested_challenge",
+                utterance_intent="increase_challenge",
+                next_state=session.state,
+                directive=AudioDirective(
+                    generation_token=token,
+                    action="speak",
+                    caption_text=speech,
+                    speech_text=speech,
+                ),
+                highlight_target_key=session.hint_level.exposes_target_key,
+            )
+            return self._record_decision(session, decision)
+        # Already at H1 -> transition directly to hint-free independent check!
+        return self._begin_independent_check(session)
+
+    def _handle_start_rhythm_pulse(self, session: LessonSession, now: float) -> dict[str, object]:
+        """Gradual rhythm stage 1: 4-beat steady pulse exercise before full-tempo melody (§9)."""
+        session.rhythm_stage = "pulse_warmup"
+        session.pulse_tap_times_s = []
+        session.last_pulse_evidence = None
+        session.last_activity_s = now
+        dlg = self._dialogue_for(session.profile_id)
+        token = self._next_token(session)
+        speech = dlg.render("rhythm_pulse_intro")
+        decision = Decision(
+            action="start_rhythm_pulse_warmup",
+            target_segment=session.active_segment,
+            hint_level=session.hint_level,
+            tempo=0.75,
+            reason_code="gradual_rhythm_stage_1_pulse",
+            utterance_intent="rhythm_pulse_intro",
+            next_state=LessonState.GUIDED_PLAY,
+            directive=AudioDirective(
+                generation_token=token,
+                action="speak",
+                caption_text=speech,
+                speech_text=speech,
+            ),
+            offer_actions=("pause", "skip", "stop"),
+        )
+        return self._record_decision(session, decision)
+
+    def _handle_pulse_tap(self, session: LessonSession, event: dict[str, Any], now: float) -> dict[str, object]:
+        """Evaluate a 4-tap key-based pulse warm-up using the existing 0.25-beat tolerance (§9)."""
+        if session.rhythm_stage != "pulse_warmup":
+            return self.get_state(session.profile_id, ignored=True, ignore_reason="not_in_pulse_warmup")
+
+        tap_time = float(event.get("onset_s") if event.get("onset_s") is not None else now)
+        session.pulse_tap_times_s.append(tap_time)
+        session.last_activity_s = now
+
+        if len(session.pulse_tap_times_s) < 4:
+            return self.get_state(session.profile_id)
+
+        # Evaluate inter-onset intervals against slow pulse tempo (0.75x of 80 BPM -> 60 BPM = 1.0s/beat)
+        piece = self.pieces_by_id.get(session.active_segment.piece_id) if session.active_segment else None
+        base_bpm = float(piece.tempo_bpm) if piece else 80.0
+        target_spb = 60.0 / (base_bpm * 0.75)
+        intervals = [
+            session.pulse_tap_times_s[i + 1] - session.pulse_tap_times_s[i]
+            for i in range(len(session.pulse_tap_times_s) - 1)
+        ]
+        dev_beats = [abs(iv - target_spb) / target_spb for iv in intervals]
+        mean_dev = round(sum(dev_beats) / len(dev_beats), 4)
+        within_tolerance = all(d <= 0.25 for d in dev_beats)
+
+        session.last_pulse_evidence = {
+            "taps_recorded": len(session.pulse_tap_times_s),
+            "target_bpm": round(base_bpm * 0.75, 1),
+            "tolerance_beats": 0.25,
+            "mean_abs_deviation_beats": mean_dev,
+            "within_tolerance": within_tolerance,
+            "timing_mastery_claimed": False,  # Warm-up pulse alone NEVER claims full-melody timing mastery (§9)
+        }
+        session.rhythm_stage = "slow_phrase" if within_tolerance else "pulse_warmup"
+        session.pulse_tap_times_s = []
+
+        dlg = self._dialogue_for(session.profile_id)
+        token = self._next_token(session)
+        speech = dlg.render("rhythm_pulse_complete", pulse_steady=within_tolerance)
+        decision = Decision(
+            action="rhythm_pulse_review",
+            target_segment=session.active_segment,
+            hint_level=session.hint_level,
+            tempo=0.70 if within_tolerance else 0.75,
+            reason_code="pulse_steady_advance" if within_tolerance else "pulse_needs_steadiness",
+            utterance_intent="rhythm_pulse_complete",
+            next_state=LessonState.REVIEW,
+            directive=AudioDirective(
+                generation_token=token,
+                action="speak",
+                caption_text=speech,
+                speech_text=speech,
+            ),
+            offer_actions=("continue_guided", "start_rhythm_pulse", "stop"),
+        )
+        return self._record_decision(session, decision)
+
     def _handle_stop(self, session: LessonSession) -> dict[str, object]:
         token = self._next_token(session)
         dlg = self._dialogue_for(session.profile_id)
@@ -1232,6 +1541,10 @@ class TeacherOrchestrator:
             "decision": session.last_decision.to_dict() if session.last_decision else None,
             "checkpoint": session.checkpoint,
             "dialogue_log": list(session.dialogue_log[-10:]),
+            "last_voice_parse": session.last_voice_parse,
+            "rhythm_stage": session.rhythm_stage,
+            "last_pulse_evidence": session.last_pulse_evidence,
+            "timing_mastery_claimed": False,  # Never claim timing mastery from untimed exercises (§9)
             "config": self.config.to_dict(),
             "ignored": ignored,
             "ignore_reason": ignore_reason,

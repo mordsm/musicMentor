@@ -392,11 +392,15 @@
                 <span class="pl-hint-pill" id="pl-hint-pill" title="Current visual hint level">Hints: H3</span>
               </div>
               <div class="pl-controls">
-                <button type="button" id="btn-pl-repeat" class="pl-mini-btn" title="Repeat demonstration">↻ Repeat</button>
-                <button type="button" id="btn-pl-slower" class="pl-mini-btn" title="Play demonstration slower">🐢 Slower</button>
-                <button type="button" id="btn-pl-pause" class="pl-mini-btn" title="Pause or resume lesson">⏸ Pause</button>
+                <button type="button" id="btn-pl-repeat" class="pl-mini-btn" title="Repeat demonstration ('Play it again')">↻ Repeat</button>
+                <button type="button" id="btn-pl-slower" class="pl-mini-btn" title="Play demonstration slower ('Slower please')">🐢 Slower</button>
+                <button type="button" id="btn-pl-explain" class="pl-mini-btn" title="Explain again simply ('I don't understand')">❓ Explain</button>
+                <button type="button" id="btn-pl-finger" class="pl-mini-btn" title="Ask suggested finger ('Which finger?')">☝ Finger?</button>
+                <button type="button" id="btn-pl-challenge" class="pl-mini-btn" title="Reduce hints or try alone ('This is too easy')">⚡ Harder</button>
+                <button type="button" id="btn-pl-voice" class="pl-mini-btn" aria-pressed="false" title="Optional English voice commands (off by default)">🎙 Mic Off</button>
+                <button type="button" id="btn-pl-pause" class="pl-mini-btn" title="Pause or resume lesson ('Pause' / 'Resume')">⏸ Pause</button>
                 <button type="button" id="btn-pl-skip" class="pl-mini-btn" title="Skip this unit (marked unverified)">⏭ Skip</button>
-                <button type="button" id="btn-pl-stop" class="pl-mini-btn pl-mini-danger" title="End private lesson and summarize">■ Stop</button>
+                <button type="button" id="btn-pl-stop" class="pl-mini-btn pl-mini-danger" title="End private lesson and summarize ('That's enough for today')">■ Stop</button>
               </div>
             </div>
             <div class="pl-caption-row">
@@ -905,6 +909,7 @@
 
   <script src="/static/vendor/vexflow.js"></script>
   <script src="/static/teacher_audio.js"></script>
+  <script src="/static/teacher_voice.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
