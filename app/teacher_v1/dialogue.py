@@ -245,18 +245,20 @@ class DialogueGenerator:
 
         if intent == "guided_complete":
             goal_label = str(ctx.get("goal_label") or "that phrase")
+            next_label = ctx.get("next_goal_label")
             fp_pct = ctx.get("first_pass_percent")
+            next_bridge = f" Next, let's move on to {next_label}." if next_label else ""
             if isinstance(fp_pct, (int, float)) and fp_pct >= 100.0:
                 return self._pick(
                     [
-                        f"Clean work{name_suffix}. You played {goal_label} smoothly from start to finish.",
-                        f"Well played{name_suffix}. Every note in {goal_label} landed cleanly.",
+                        f"Clean work{name_suffix}. You played {goal_label} smoothly from start to finish.{next_bridge}",
+                        f"Well played{name_suffix}. Every note in {goal_label} landed cleanly.{next_bridge}",
                     ]
                 )
             return self._pick(
                 [
-                    f"You finished {goal_label}. You corrected the tricky spot and completed every note.",
-                    f"Good work finishing {goal_label}. Let's review what felt solid and what to repeat next.",
+                    f"You finished {goal_label} and fixed the tricky spot.{next_bridge}",
+                    f"Good work completing {goal_label}.{next_bridge}",
                 ]
             )
 

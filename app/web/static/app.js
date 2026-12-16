@@ -1751,7 +1751,15 @@
     if (els.plTeacherName) els.plTeacherName.textContent = `🎹 ${pl.teacher_name || "Emma"}`;
     if (els.plTurnPill) {
       els.plTurnPill.dataset.state = st;
-      els.plTurnPill.textContent = PL_TURN_LABELS[st] || st;
+      if (st === "REVIEW" && pl.pending_auto_action === "next_unit") {
+        els.plTurnPill.textContent = "Next Step →";
+      } else if (st === "REVIEW" && pl.pending_auto_action === "continue_guided") {
+        els.plTurnPill.textContent = "Next Try →";
+      } else if (st === "REVIEW" && String(pl.pending_auto_action || "").startsWith("next_piece:")) {
+        els.plTurnPill.textContent = "Next Piece →";
+      } else {
+        els.plTurnPill.textContent = PL_TURN_LABELS[st] || st;
+      }
     }
     if (els.plHintPill) {
       const paceTag = pl.adaptation?.pace_regime === "sprint" ? " · Sprint" : pl.adaptation?.pace_regime === "recovery_needed" ? " · Gentle" : "";
@@ -1775,11 +1783,19 @@
       const pieceObj = state.piecesMap[seg.piece_id];
       const needPieceLoad = !state.piece || state.piece.id !== pieceObj.id;
       if (seg.step_id) state.currentStepId = seg.step_id;
+      if (els.pieceCatalogSelect && [...els.pieceCatalogSelect.options].some((o) => o.value === seg.piece_id)) {
+        state.selectedCatalogPieceId = seg.piece_id;
+        els.pieceCatalogSelect.value = seg.piece_id;
+      }
+      if (els.lessonStepsBar) {
+        els.lessonStepsBar.hidden = seg.piece_id === "ode_to_joy_c_major_rh";
+      }
       if (needPieceLoad) {
         loadPieceIntoView(pieceObj, seg.phrase_id);
-      } else if (seg.phrase_id) {
+      } else {
+        const targetPhrase = seg.phrase_id ?? null;
         const opts = getScopeOptions();
-        const found = opts.findIndex((o) => o.phrase_id === seg.phrase_id);
+        const found = opts.findIndex((o) => (o.phrase_id ?? null) === targetPhrase);
         if (found >= 0 && found !== state.selectedPhraseIndex) {
           state.selectedPhraseIndex = found;
           renderPhraseButtons();
@@ -1843,10 +1859,18 @@
       els.metricAccuracy.textContent = m.first_pass_percent != null
         ? `פעם 1: ${m.first_pass_percent}% · השלמה: ${m.completion_percent}%`
         : "—";
+      const autoMsg =
+        pl.pending_auto_action === "next_unit"
+          ? "Emma מעבירה אותך אוטומטית לשלב הבא (אפשר ללחוץ Pause / Practice Again לעצירה)."
+          : pl.pending_auto_action === "continue_guided"
+            ? "Emma מתחילה מיד סבב חיזוק עם פחות רמזים…"
+            : String(pl.pending_auto_action || "").startsWith("next_piece:")
+              ? "כל הכבוד! Emma מעבירה אותך אוטומטית ליצירה הבאה (אודה לשמחה)…"
+              : "אפשר לבחור מבחן עצמאי, חזרה מודרכת, או המשך למשפט הבא.";
       setFeedback({
         tone: "success",
         headline: `הושלם (${m.completion_ratio}) · דיוק פעם ראשונה: ${m.first_pass_percent}% (${m.first_pass_ratio})`,
-        action: "אפשר לבחור מבחן עצמאי, חזרה מודרכת, או המשך למשפט הבא.",
+        action: autoMsg,
       });
     } else if (st === "REVIEW" && pl.last_independent_result) {
       const al = pl.last_independent_result.alignment;
@@ -1977,6 +2001,7 @@
   }
 
   async function startPrivateLesson() {
+    ensureAudioContext().catch(() => {});
     cancelCoachTimers();
     stopExplainSpeech();
     stopDemo(false);

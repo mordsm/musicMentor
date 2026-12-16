@@ -80,6 +80,7 @@ class LessonSession:
     last_pulse_evidence: dict[str, object] | None = None
     pace: SessionPaceTracker = field(default_factory=SessionPaceTracker)
     target_session_minutes: int = 12
+    pending_auto_action: str | None = None  # Auto-advance lead by Emma after REVIEW speech finishes
 
 
 class TeacherOrchestrator:
@@ -534,6 +535,22 @@ class TeacherOrchestrator:
             if incoming_token is not None and int(incoming_token) != session.generation_token:
                 return self.get_state(profile_id, ignored=True, ignore_reason="stale_generation_token")
 
+        if event_type in {
+            "stop",
+            "disconnect",
+            "pause",
+            "skip",
+            "skip_review",
+            "repeat_demo",
+            "slower_demo",
+            "start_independent",
+            "next_unit",
+            "continue_guided",
+            "explain_again",
+            "start_rhythm_pulse",
+        }:
+            session.pending_auto_action = None
+
         if event_type == "voice_command":
             return self._handle_voice_command(session, event, now)
 
@@ -601,6 +618,20 @@ class TeacherOrchestrator:
         if event_type == "speech_complete":
             if session.state == LessonState.GREETING:
                 return self._begin_explain_and_demo(session, reason_code="greeting_finished")
+            if session.state == LessonState.REVIEW and session.pending_auto_action:
+                auto_act = session.pending_auto_action
+                session.pending_auto_action = None
+                if auto_act == "next_unit":
+                    return self._advance_to_next_unit(session, skipped=False)
+                if auto_act == "continue_guided":
+                    return self._handoff_to_play(session, is_targeted=False)
+                if auto_act == "start_independent":
+                    return self._begin_independent_check(session)
+                if auto_act.startswith("next_piece:"):
+                    next_pid = auto_act.split(":", 1)[1]
+                    return self._transition_to_next_piece(session, next_pid)
+                if auto_act == "stop":
+                    return self._handle_stop(session)
             return self.get_state(profile_id)
 
         if event_type == "demo_complete":
@@ -844,6 +875,7 @@ class TeacherOrchestrator:
                 session.parent_segment_before_targeted = None
                 session.targeted_cycles_used = 0
                 session.targeted_clean_successes = 0
+                session.pending_auto_action = "continue_guided"
                 token = self._next_token(session)
                 speech = dlg.render("fade_hints")
                 decision = Decision(
@@ -927,8 +959,23 @@ class TeacherOrchestrator:
             target_minutes=session.target_session_minutes,
             just_succeeded=True,
         )
+        has_next = session.unit_index + 1 < len(session.unit_ids)
+        next_piece_id: str | None = None
+        if not has_next and session.active_segment and session.active_segment.piece_id != "ode_to_joy_c_major_rh":
+            if "ode_to_joy_c_major_rh" in self.pieces_by_id:
+                next_piece_id = "ode_to_joy_c_major_rh"
+
+        next_goal_label: str | None = None
+        if has_next:
+            next_uid = session.unit_ids[session.unit_index + 1]
+            _, next_seg, _ = self._step_to_segment(next_uid)
+            next_goal_label = next_seg.label
+        elif next_piece_id:
+            next_goal_label = "our next piece, Ode to Joy"
+
         if offer_natural_stop:
             session.pace.natural_stop_offered = True
+            session.pending_auto_action = None
             speech = dlg.render(
                 "natural_stop_offer",
                 learner_name=session.learner_name,
@@ -937,15 +984,21 @@ class TeacherOrchestrator:
             review_intent = "natural_stop_offer"
             review_reason = "natural_high_note_stop_offered"
         else:
+            if has_next:
+                session.pending_auto_action = "next_unit"
+            elif next_piece_id:
+                session.pending_auto_action = f"next_piece:{next_piece_id}"
+            else:
+                session.pending_auto_action = "stop"
             speech = dlg.render(
                 "guided_complete",
                 learner_name=session.learner_name,
                 goal_label=session.active_segment.label if session.active_segment else "that phrase",
+                next_goal_label=next_goal_label,
                 first_pass_percent=metrics_dict.get("first_pass_percent"),
             )
             review_intent = "guided_complete"
             review_reason = "guided_completed_without_90_gate"
-        has_next = session.unit_index + 1 < len(session.unit_ids)
         offers: list[str] = ["start_independent", "continue_guided"]
         if has_next:
             offers.append("next_unit")
@@ -1040,6 +1093,13 @@ class TeacherOrchestrator:
             intent = "independent_retry"
 
         has_next = session.unit_index + 1 < len(session.unit_ids)
+        if block_passed and has_next:
+            session.pending_auto_action = "next_unit"
+        elif passed_run and not block_passed:
+            session.pending_auto_action = "start_independent"
+        else:
+            session.pending_auto_action = None
+
         offers: list[str] = ["start_independent", "continue_guided"]
         if has_next:
             offers.append("next_unit")
@@ -1206,6 +1266,20 @@ class TeacherOrchestrator:
         session.targeted_cycles_used = 0
         session.targeted_clean_successes = 0
         return self._advance_to_next_unit(session, skipped=True)
+
+    def _transition_to_next_piece(self, session: LessonSession, piece_id: str) -> dict[str, object]:
+        """Seamlessly lead the learner from a finished piece into the next canonical PieceV1."""
+        new_units = self.units_for_piece(piece_id)
+        session.unit_ids = new_units
+        session.unit_index = 0
+        _, seg, _ = self._step_to_segment(new_units[0])
+        session.active_segment = seg
+        session.active_attempt = None
+        session.parent_segment_before_targeted = None
+        session.targeted_cycles_used = 0
+        session.targeted_clean_successes = 0
+        self._save_checkpoint(session, reason=f"advance_to_piece_{piece_id}")
+        return self._begin_explain_and_demo(session, reason_code=f"advance_to_piece_{piece_id}")
 
     def _advance_to_next_unit(self, session: LessonSession, *, skipped: bool) -> dict[str, object]:
         if session.unit_index + 1 >= len(session.unit_ids):
@@ -1540,6 +1614,7 @@ class TeacherOrchestrator:
         }
         session.rhythm_stage = "slow_phrase" if within_tolerance else "pulse_warmup"
         session.pulse_tap_times_s = []
+        session.pending_auto_action = "continue_guided" if within_tolerance else None
 
         dlg = self._dialogue_for(session.profile_id)
         token = self._next_token(session)
@@ -1664,6 +1739,7 @@ class TeacherOrchestrator:
             "last_pulse_evidence": session.last_pulse_evidence,
             "timing_mastery_claimed": False,  # Never claim timing mastery from untimed exercises (§9)
             "adaptation": session.pace.to_dict(base_timeout_s=self.config.hesitation_timeout_s),
+            "pending_auto_action": session.pending_auto_action,
             "config": self.config.to_dict(),
             "ignored": ignored,
             "ignore_reason": ignore_reason,

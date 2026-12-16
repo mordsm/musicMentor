@@ -141,3 +141,52 @@ def test_idempotent_column_upgrade_on_existing_v2_database(tmp_path: Path) -> No
     assert prefs["hint_preference"] == "H2"
     assert prefs["energy_mode"] == "calm"
     assert prefs["communication_style"] == "balanced"
+
+
+def test_emma_hands_free_auto_leads_from_step_to_step_and_next_piece(tmp_path: Path) -> None:
+    """Completing a guided unit lets Emma automatically lead into the next step (and next piece) on speech_complete without mouse clicks."""
+    orch, _, _ = _setup(tmp_path)
+
+    # Start Step 1 (C4, D4, E4, G4)
+    orch.start_lesson("learner_1", start_step_id="step_single_note")
+    _to_play(orch)
+    for pitch in (60, 62, 64, 67):
+        rev = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": pitch})
+    assert rev["state"] == LessonState.REVIEW.value
+    assert rev["pending_auto_action"] == "next_unit"
+    assert "four-note opening motif" in rev["decision"]["directive"]["caption_text"].lower()
+
+    # The instant Emma finishes speaking review -> automatically advances to Step 2 and begins demo!
+    step2 = orch.handle_event(
+        "learner_1",
+        {"event_type": "speech_complete", "generation_token": rev["generation_token"]},
+    )
+    assert step2["current_unit_id"] == "step_short_seq"
+    assert step2["state"] == LessonState.DEMONSTRATE.value
+
+    # Manual Pause during REVIEW cancels pending_auto_action so learner keeps full control
+    orch.start_lesson("learner_1", start_step_id="step_single_note")
+    _to_play(orch)
+    for pitch in (60, 62, 64, 67):
+        rev2 = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": pitch})
+    assert rev2["pending_auto_action"] == "next_unit"
+    paused = orch.handle_event("learner_1", {"event_type": "pause"})
+    assert paused["state"] == LessonState.PAUSED.value
+    assert paused["pending_auto_action"] is None
+
+    # Finishing final Step 8 (step_full_rhythm) automatically leads into Ode to Joy!
+    orch.start_lesson("learner_1", start_step_id="step_full_rhythm")
+    s8 = _to_play(orch)
+    piece_mary = orch.pieces_by_id["mary_had_a_little_lamb_c_major_rh"]
+    for note in piece_mary.note_events:
+        s8 = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": note.pitch})
+    assert s8["state"] == LessonState.REVIEW.value
+    assert s8["pending_auto_action"] == "next_piece:ode_to_joy_c_major_rh"
+
+    ode_start = orch.handle_event(
+        "learner_1",
+        {"event_type": "speech_complete", "generation_token": s8["generation_token"]},
+    )
+    assert ode_start["current_unit_id"] == "ode_to_joy_c_major_rh:p1"
+    assert ode_start["state"] == LessonState.DEMONSTRATE.value
+
