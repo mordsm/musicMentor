@@ -130,6 +130,7 @@
   let stepNavSeq = 0;
   let attemptEvalSeq = 0;
   let lastStepClickMs = 0;
+  let learningModeSticky = true; // Stay in לימוד across steps once active!
   let explainSpeakTimer = null;
   let lastSpokenExplainText = "";
 
@@ -1471,6 +1472,12 @@
     const step = state.lessonBundle.steps.find((s) => s.step_id === stepId) || state.lessonBundle.steps[0];
     if (!step) return;
 
+    // If Private Lesson (Emma) is active and user clicked a step directly, lead Emma to that step cleanly!
+    if (state.privateLessonActive && persist) {
+      await startPrivateLesson({ startStepId: step.step_id });
+      return;
+    }
+
     const myNavSeq = ++stepNavSeq;
     attemptEvalSeq += 1; // Cancel any stale in-flight evaluation from previous step
     cancelCoachTimers();
@@ -1485,18 +1492,10 @@
     }
 
     if (!keepMode) {
-      // When guided coach advances smoothly into Step 7, keep wait_for_note active so learner can play hands-free
-      const targetMode =
-        fromGuidedCoach && step.step_id === "step_full_no_tempo"
-          ? "wait_for_note"
-          : (step.recommended_mode || "wait_for_note");
+      // Never force re-clicking לימוד once learner is already in learning mode (especially when moving to next step!)
+      const stayInLearning = learningModeSticky || state.mode === "wait_for_note" || fromGuidedCoach;
+      const targetMode = stayInLearning ? "wait_for_note" : (step.recommended_mode || "wait_for_note");
       setMode(targetMode, { fromUserClick: fromGuidedCoach });
-      if (fromGuidedCoach && targetMode === "rhythm_practice") {
-        speakCoachEnglish(
-          "Final step! Step 8 puts the full melody with the metronome. Click Start Practice whenever you are ready for the four-beat count-in.",
-          { delayMs: 250 }
-        );
-      }
     } else {
       updateTeacherPrompt();
       updateProgressMetric();
@@ -1894,6 +1893,9 @@
     // Execute authoritative AudioDirective via generation-tokenized coordinator (§7)
     const directive = pl.decision?.directive;
     const coord = getTeacherAudio();
+    if (coord && pl.session_id) {
+      coord.syncSession(pl.session_id);
+    }
     if (coord && directive && directive.action !== "none") {
       coord.executeDirective(directive, {
         onSpeechComplete: (tok) => sendPrivateLessonEvent({ event_type: "speech_complete", generation_token: tok }),
@@ -2000,7 +2002,7 @@
     }
   }
 
-  async function startPrivateLesson() {
+  async function startPrivateLesson({ startStepId = null } = {}) {
     ensureAudioContext().catch(() => {});
     cancelCoachTimers();
     stopExplainSpeech();
@@ -2008,9 +2010,11 @@
     try {
       const payload = {
         profile_id: state.activeProfileId,
-        resume_checkpoint: true,
+        resume_checkpoint: !startStepId,
       };
-      if (state.selectedCatalogPieceId && state.selectedCatalogPieceId !== "mary_had_a_little_lamb_c_major_rh") {
+      if (startStepId) {
+        payload.start_step_id = startStepId;
+      } else if (state.selectedCatalogPieceId && state.selectedCatalogPieceId !== "mary_had_a_little_lamb_c_major_rh") {
         payload.piece_id = state.selectedCatalogPieceId;
       }
       const resp = await fetch("/api/teacher/session", {
@@ -2909,8 +2913,8 @@
       });
       els.playbackStateText.textContent = "בדיקת הניסיון הושלמה";
 
-      // §8: Guided wait_for_note NEVER forces a hard 90% restart!
-      // A corrected note is completion evidence, separated from independent mastery (M/(N+I)).
+      // §8: Guided wait_for_note NEVER forces a hard 90% restart and NEVER kicks learner out of לימוד!
+      // Show clear completion feedback inline and smoothly advance to the next step while staying in לימוד.
       if (attemptMode === "wait_for_note" && ev.scored && ev.alignment) {
         const nTotal = getScopeNotes().length;
         const firstPassCorrect = Math.max(0, nTotal - state.waitWrongCount);
@@ -2919,6 +2923,26 @@
         state.lastSummary.accuracyText = `השלמה 100% (${nTotal}/${nTotal}) · פעם ראשונה ${firstPassPct}% (${firstPassCorrect}/${nTotal})`;
         state.lastSummary.statusLabel = firstPassPct >= 100 ? "✓ הושלם נקי במודרך" : "✓ הושלם במודרך";
         state.lastSummary.tone = "success";
+
+        const steps = state.lessonBundle?.steps || [];
+        const curIdx = steps.findIndex((s) => s.step_id === state.currentStepId);
+        const hasNextStep = state.selectedCatalogPieceId === "mary_had_a_little_lamb_c_major_rh" && curIdx >= 0 && curIdx + 1 < steps.length;
+        setFeedback({
+          tone: "success",
+          headline: `✓ הושלם! דיוק פעם ראשונה: ${firstPassPct}% (${firstPassCorrect}/${nTotal})`,
+          action: hasNextStep ? "עובר אוטומטית לשלב הבא במצב לימוד…" : "כל הכבוד! סיימת את השלב — אפשר להמשיך או לפתוח סיכום.",
+        });
+        announce("השלב הושלם בהצלחה");
+        if (hasNextStep) {
+          const nextStepId = steps[curIdx + 1].step_id;
+          coachAutoTimer = window.setTimeout(() => {
+            coachAutoTimer = null;
+            if (!state.privateLessonActive && state.mode === "wait_for_note") {
+              selectLessonStep(nextStepId, { persist: true, fromGuidedCoach: false });
+            }
+          }, 1400);
+        }
+        return;
       }
 
       setMode("summary", { preserveSummary: true });
@@ -3590,6 +3614,7 @@
 
     document.querySelectorAll(".mode-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
+        learningModeSticky = btn.dataset.mode === "wait_for_note";
         exitPrivateLessonSilently();
         setMode(btn.dataset.mode, { preserveSummary: btn.dataset.mode === "summary", fromUserClick: true });
       });

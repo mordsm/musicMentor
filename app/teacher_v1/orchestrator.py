@@ -632,19 +632,19 @@ class TeacherOrchestrator:
                     return self._transition_to_next_piece(session, next_pid)
                 if auto_act == "stop":
                     return self._handle_stop(session)
-            return self.get_state(profile_id)
+            return self.get_state(profile_id, ignored=True, ignore_reason="speech_complete_no_transition")
 
         if event_type == "demo_complete":
             if session.state == LessonState.DEMONSTRATE:
                 is_targeted = session.parent_segment_before_targeted is not None
                 return self._handoff_to_play(session, is_targeted=is_targeted)
-            return self.get_state(profile_id)
+            return self.get_state(profile_id, ignored=True, ignore_reason="demo_complete_no_transition")
 
         if event_type == "hesitation_tick":
             if session.state not in {LessonState.READY, LessonState.GUIDED_PLAY, LessonState.TARGETED_PRACTICE}:
                 return self.get_state(profile_id, ignored=True, ignore_reason="hesitation_not_applicable")
             if session.active_attempt is None:
-                return self.get_state(profile_id)
+                return self.get_state(profile_id, ignored=True, ignore_reason="no_active_attempt")
             idle_s = max(0.0, now - session.last_activity_s)
             adaptive_thresh = session.pace.compute_adaptive_hesitation_s(self.config.hesitation_timeout_s)
             outcome = evaluate_hesitation(
@@ -654,7 +654,7 @@ class TeacherOrchestrator:
                 threshold_override_s=adaptive_thresh,
             )
             if outcome is None:
-                return self.get_state(profile_id)
+                return self.get_state(profile_id, ignored=True, ignore_reason="no_hesitation_yet")
             dlg = self._dialogue_for(session.profile_id)
             token = self._next_token(session)
             text = dlg.render("hesitation")

@@ -33,6 +33,8 @@
       this._onAudioStart = typeof onAudioStart === "function" ? onAudioStart : null;
       this._onAudioEnd = typeof onAudioEnd === "function" ? onAudioEnd : null;
       this._activeToken = 0;
+      this._lastExecutedToken = 0;
+      this._sessionId = null;
       this._watchdogTimer = null;
       this._captionTimer = null;
       this._pendingSpeakCancel = null;
@@ -61,6 +63,14 @@
         window.clearTimeout(this._captionTimer);
         this._captionTimer = null;
       }
+    }
+
+    syncSession(sessionId) {
+      if (!sessionId || sessionId === this._sessionId) return;
+      this.cancelAll();
+      this._sessionId = sessionId;
+      this._activeToken = 0;
+      this._lastExecutedToken = 0;
     }
 
     cancelAll(nextToken = null) {
@@ -153,12 +163,18 @@
       if (!directive || !directive.action || directive.action === "none") return;
 
       const token = Number(directive.generation_token || 0);
-      if (token < this._activeToken) return;
+      if (token <= 0) return;
 
       if (directive.action === "cancel_all") {
+        if (token < this._lastExecutedToken) return;
+        this._lastExecutedToken = token;
         this.cancelAll(token);
         return;
       }
+
+      // Ironclad anti-repeat lock: NEVER execute the same generation_token twice!
+      if (token <= this._lastExecutedToken || token < this._activeToken) return;
+      this._lastExecutedToken = token;
 
       // Cancel any prior speech/demo before executing the new authoritative directive
       this.cancelAll(token);
