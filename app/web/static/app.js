@@ -1754,7 +1754,13 @@
       els.plTurnPill.textContent = PL_TURN_LABELS[st] || st;
     }
     if (els.plHintPill) {
-      els.plHintPill.textContent = st === "INDEPENDENT_CHECK" ? "Hints: H0 (Independent)" : `Hints: ${pl.hint_level || "H3"}`;
+      const paceTag = pl.adaptation?.pace_regime === "sprint" ? " · Sprint" : pl.adaptation?.pace_regime === "recovery_needed" ? " · Gentle" : "";
+      els.plHintPill.textContent = st === "INDEPENDENT_CHECK" ? "Hints: H0 (Independent)" : `Hints: ${pl.hint_level || "H3"}${paceTag}`;
+    }
+    if (pl.adaptation?.energy_mode) {
+      document.querySelectorAll(".pl-energy-btn").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.energy === pl.adaptation.energy_mode));
+      });
     }
     if (els.btnPlPause) {
       els.btnPlPause.textContent = st === "PAUSED" ? "▶ Resume" : "⏸ Pause";
@@ -3478,6 +3484,20 @@
     if (els.btnPlFinger) els.btnPlFinger.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "ask_finger" }));
     if (els.btnPlChallenge) els.btnPlChallenge.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "increase_challenge" }));
     if (els.btnPlPulse) els.btnPlPulse.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "start_rhythm_pulse" }));
+    document.querySelectorAll(".pl-energy-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.energy || "calm";
+        if (state.privateLessonActive) {
+          sendPrivateLessonEvent({ event_type: "set_energy_mode", energy_mode: mode });
+        } else if (state.activeProfileId) {
+          fetch(`/api/profiles/${encodeURIComponent(state.activeProfileId)}/preferences`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ energy_mode: mode }),
+          }).then(() => refreshPrivateLessonPlan(state.activeProfileId)).catch(() => {});
+        }
+      });
+    });
     if (els.pieceCatalogSelect) {
       els.pieceCatalogSelect.addEventListener("change", () => selectCatalogPiece(els.pieceCatalogSelect.value));
     }

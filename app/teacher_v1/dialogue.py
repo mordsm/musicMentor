@@ -118,6 +118,16 @@ class DialogueGenerator:
 
         if intent == "demonstrate":
             contour = str(ctx.get("contour") or "Listen to how the notes connect.")
+            depth = str(ctx.get("depth") or "balanced")
+            if depth == "concise":
+                return self._pick(["Listen once.", "Here it is."])
+            if depth == "detailed":
+                return self._pick(
+                    [
+                        f"Listen calmly first. {contour} Follow the moving blue marker on the staff as you listen.",
+                        f"Here's how it flows. {contour} Notice the starting key and direction before you play.",
+                    ]
+                )
             return self._pick(
                 [
                     f"Listen first. {contour}",
@@ -137,9 +147,20 @@ class DialogueGenerator:
             first_pitch = ctx.get("first_pitch")
             first_finger = ctx.get("first_finger")
             show_cue = bool(ctx.get("show_first_cue", True))
+            depth = str(ctx.get("depth") or "balanced")
             if show_cue and isinstance(first_pitch, int):
                 note_word = friendly_pitch_name(first_pitch)
                 finger_part = f" with finger {first_finger}" if first_finger else ""
+                if depth == "concise":
+                    short_finger = f", finger {first_finger}" if first_finger else ""
+                    return self._pick([f"Your turn — {note_word}{short_finger}.", f"Go ahead: {note_word}{short_finger}."])
+                if depth == "detailed":
+                    return self._pick(
+                        [
+                            f"Now it's your turn, no rush at all. Place finger {first_finger or 1} on {note_word} and take it one note at a time.",
+                            f"Whenever you're ready, begin calmly on {note_word}{finger_part}. The screen will wait for each note.",
+                        ]
+                    )
                 return self._pick(
                     [
                         f"Now it's your turn. Start on {note_word}{finger_part}.",
@@ -152,6 +173,16 @@ class DialogueGenerator:
             played = friendly_pitch_name(int(ctx["played_pitch"]))
             expected = friendly_pitch_name(int(ctx["expected_pitch"]))
             direction = "to the left" if int(ctx["played_pitch"]) > int(ctx["expected_pitch"]) else "to the right"
+            depth = str(ctx.get("depth") or "balanced")
+            if depth == "concise":
+                return self._pick([f"{played} — try {expected} {direction}.", f"Try {expected}, {direction}."])
+            if depth == "detailed":
+                return self._pick(
+                    [
+                        f"That key was {played}. Move calmly {direction} to find {expected}, and try again.",
+                        f"You landed on {played}. Look {direction} for {expected} and take your time.",
+                    ]
+                )
             return self._pick(
                 [
                     f"That was {played}. Try {expected}, just {direction}.",
@@ -316,5 +347,22 @@ class DialogueGenerator:
 
         if intent == "rhythm_slow_phrase_intro":
             return "Now let's play the opening phrase slowly with a steady beat."
+
+        if intent == "natural_stop_offer":
+            goal_label = str(ctx.get("goal_label") or "that phrase")
+            return self._pick(
+                [
+                    f"Clean finish on {goal_label}{name_suffix}. You've hit a great high note to wrap up today, or we can keep going if you'd like.",
+                    f"Well played on {goal_label}{name_suffix}. This is a natural place to stop on a win, or choose Next Phrase to continue.",
+                ]
+            )
+
+        if intent == "energy_mode_updated":
+            mode = str(ctx.get("energy_mode") or "calm")
+            if mode == "focused":
+                return "Switched to Focused mode—shorter cues and a brisk pace."
+            if mode == "short":
+                return "Switched to 5-minute Short Focus—zero extra drills, straight to what matters most."
+            return "Switched to Calm mode—relaxed tempo and unhurried guidance."
 
         return str(ctx.get("fallback_text") or "")

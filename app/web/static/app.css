@@ -1955,6 +1955,33 @@ body[data-explain-mode="true"] [data-explain-highlight="true"] {
   outline-offset: 2px;
 }
 
+.pl-energy-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.pl-energy-btn {
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.pl-energy-btn[aria-pressed="true"] {
+  background: rgba(56, 189, 248, 0.24);
+  color: #e0f2fe;
+  font-weight: 600;
+}
+
 /* ---------------------------------------------------------------------------
    Responsive Mobile Layout (< 760px)
    --------------------------------------------------------------------------- */

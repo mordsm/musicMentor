@@ -248,6 +248,8 @@ class ProfileStoreV1:
                     preferred_tempo_scale REAL NOT NULL DEFAULT 1.0,
                     lesson_length_min INTEGER NOT NULL DEFAULT 12,
                     hint_preference TEXT NOT NULL DEFAULT 'H3',
+                    energy_mode TEXT NOT NULL DEFAULT 'calm',
+                    communication_style TEXT NOT NULL DEFAULT 'balanced',
                     updated_at TEXT NOT NULL
                 );
 
@@ -311,6 +313,13 @@ class ProfileStoreV1:
                 );
                 """
             )
+            # Idempotent additive column upgrade for existing v2 DBs
+            pref_cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(learner_preferences)").fetchall()}
+            if "energy_mode" not in pref_cols:
+                conn.execute("ALTER TABLE learner_preferences ADD COLUMN energy_mode TEXT NOT NULL DEFAULT 'calm'")
+            if "communication_style" not in pref_cols:
+                conn.execute("ALTER TABLE learner_preferences ADD COLUMN communication_style TEXT NOT NULL DEFAULT 'balanced'")
+
             conn.execute(
                 "INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('schema_version', ?)",
                 (str(CURRENT_SCHEMA_VERSION),),
@@ -720,6 +729,8 @@ class ProfileStoreV1:
             "preferred_tempo_scale": float(row["preferred_tempo_scale"]),
             "lesson_length_min": int(row["lesson_length_min"]),
             "hint_preference": str(row["hint_preference"]),
+            "energy_mode": str(row["energy_mode"]),
+            "communication_style": str(row["communication_style"]),
             "updated_at": str(row["updated_at"]),
         }
 
@@ -732,6 +743,8 @@ class ProfileStoreV1:
         preferred_tempo_scale: float | None = None,
         lesson_length_min: int | None = None,
         hint_preference: str | None = None,
+        energy_mode: str | None = None,
+        communication_style: str | None = None,
     ) -> dict[str, Any]:
         current = self.get_preferences(profile_id)
         t_name = current["teacher_name"] if teacher_name is None else (teacher_name.strip() or "Emma")[:32]
@@ -749,6 +762,12 @@ class ProfileStoreV1:
         hint_pref = current["hint_preference"] if hint_preference is None else str(hint_preference).upper()
         if hint_pref not in {"H3", "H2", "H1", "H0"}:
             raise ValueError(f"invalid hint_preference {hint_pref!r}; expected H3/H2/H1/H0")
+        e_mode = current["energy_mode"] if energy_mode is None else str(energy_mode).strip().lower()
+        if e_mode not in {"calm", "focused", "short"}:
+            raise ValueError(f"invalid energy_mode {e_mode!r}; expected calm/focused/short")
+        c_style = current["communication_style"] if communication_style is None else str(communication_style).strip().lower()
+        if c_style not in {"concise", "balanced", "detailed"}:
+            raise ValueError(f"invalid communication_style {c_style!r}; expected concise/balanced/detailed")
 
         with self._connect() as conn:
             self._require_profile_row(conn, profile_id)
@@ -756,17 +775,19 @@ class ProfileStoreV1:
                 """
                 INSERT INTO learner_preferences (
                     profile_id, teacher_name, preferred_voice, preferred_tempo_scale,
-                    lesson_length_min, hint_preference, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    lesson_length_min, hint_preference, energy_mode, communication_style, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(profile_id) DO UPDATE SET
                     teacher_name = excluded.teacher_name,
                     preferred_voice = excluded.preferred_voice,
                     preferred_tempo_scale = excluded.preferred_tempo_scale,
                     lesson_length_min = excluded.lesson_length_min,
                     hint_preference = excluded.hint_preference,
+                    energy_mode = excluded.energy_mode,
+                    communication_style = excluded.communication_style,
                     updated_at = excluded.updated_at
                 """,
-                (profile_id, t_name, voice, tempo, length_min, hint_pref, _utc_now_iso()),
+                (profile_id, t_name, voice, tempo, length_min, hint_pref, e_mode, c_style, _utc_now_iso()),
             )
         return self.get_preferences(profile_id)
 
@@ -1097,6 +1118,8 @@ class ProfileStoreV1:
                     preferred_tempo_scale = 1.0,
                     lesson_length_min = 12,
                     hint_preference = 'H3',
+                    energy_mode = 'calm',
+                    communication_style = 'balanced',
                     updated_at = ?
                 WHERE profile_id = ?
                 """,

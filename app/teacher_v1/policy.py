@@ -213,11 +213,18 @@ def process_guided_note(
     )
 
 
-def evaluate_hesitation(attempt: ActiveGuidedAttempt, *, idle_seconds: float, config: TeacherConfig) -> PolicyOutcome | None:
-    """Single gentle prompt after 8s idle in READY/GUIDED_PLAY; never nags twice at same position (§6)."""
+def evaluate_hesitation(
+    attempt: ActiveGuidedAttempt,
+    *,
+    idle_seconds: float,
+    config: TeacherConfig,
+    threshold_override_s: float | None = None,
+) -> PolicyOutcome | None:
+    """Single gentle prompt after adaptive idle threshold in READY/GUIDED_PLAY; never nags twice at same position (§6)."""
     if attempt.completed:
         return None
-    if idle_seconds < config.hesitation_timeout_s:
+    threshold = float(threshold_override_s) if threshold_override_s is not None else config.hesitation_timeout_s
+    if idle_seconds < threshold:
         return None
     if attempt.hesitation_prompted_at_pos == attempt.cursor:
         return None

@@ -344,6 +344,8 @@ def create_mentor_web_handler(
                                 preferred_tempo_scale=payload.get("preferred_tempo_scale"),
                                 lesson_length_min=payload.get("lesson_length_min"),
                                 hint_preference=payload.get("hint_preference"),
+                                energy_mode=payload.get("energy_mode"),
+                                communication_style=payload.get("communication_style"),
                             )
                             self._write_json(HTTPStatus.OK, {"preferences": prefs})
                             return

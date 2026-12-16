@@ -12,6 +12,7 @@ from app.content.schema import NoteContentEvent
 from app.lesson_v1 import build_first_lesson_steps, build_lesson_micro_pieces
 from app.practice_v1 import IndependentTestBlock, PerformedNote, align_sequences_v1
 from app.profiles_v1 import ProfileStoreV1
+from app.teacher_v1.adaptation import SessionPaceTracker, normalize_communication_style, normalize_energy_mode
 from app.teacher_v1.dialogue import DialogueGenerator, describe_melodic_contour, friendly_pitch_name
 from app.teacher_v1.memory import LessonPlan, plan_next_lesson
 from app.teacher_v1.models import (
@@ -77,6 +78,8 @@ class LessonSession:
     rhythm_stage: str | None = None  # None | "pulse_warmup" | "slow_phrase" | "full_tempo"
     pulse_tap_times_s: list[float] = field(default_factory=list)
     last_pulse_evidence: dict[str, object] | None = None
+    pace: SessionPaceTracker = field(default_factory=SessionPaceTracker)
+    target_session_minutes: int = 12
 
 
 class TeacherOrchestrator:
@@ -308,6 +311,9 @@ class TeacherOrchestrator:
             review_unit_id = None
 
         now = float(self._clock())
+        e_mode = normalize_energy_mode(plan.energy_mode if plan else "calm")
+        c_style = normalize_communication_style(plan.communication_style if plan else "balanced")
+        target_min = int(plan.lesson_length_min) if plan else self.config.session_target_minutes
         session = LessonSession(
             session_id=f"pl-{uuid.uuid4().hex[:10]}",
             profile_id=profile_id,
@@ -322,6 +328,8 @@ class TeacherOrchestrator:
             started_at_s=now,
             plan_reason=plan_reason,
             review_unit_id=review_unit_id,
+            pace=SessionPaceTracker(energy_mode=e_mode, preferred_style=c_style),
+            target_session_minutes=target_min,
         )
         self._sessions[profile_id] = session
 
@@ -389,15 +397,19 @@ class TeacherOrchestrator:
         dlg = self._dialogue_for(session.profile_id)
         token = self._next_token(session)
 
+        session.pace.reset_attempt_clock()
         demo_tempo = tempo_scale if tempo_scale is not None else (
-            self.config.slow_demo_tempo_scale if slow_only else self.config.demo_tempo_scale
+            self.config.slow_demo_tempo_scale
+            if slow_only
+            else session.pace.recommended_demo_tempo(self.config.demo_tempo_scale, self.config.slow_demo_tempo_scale)
         )
+        depth = session.pace.select_communication_depth()
         if slow_only:
             speech = dlg.render("demonstrate_slow")
             intent = "demonstrate_slow"
         else:
             contour = describe_melodic_contour([n for _, n in indexed_notes])
-            speech = dlg.render("demonstrate", contour=contour)
+            speech = dlg.render("demonstrate", contour=contour, depth=depth)
             intent = "demonstrate"
 
         demo_indices = tuple(ev_idx for ev_idx, _ in indexed_notes)
@@ -437,13 +449,16 @@ class TeacherOrchestrator:
         )
         session.active_attempt = attempt
         session.last_activity_s = float(self._clock())
+        session.pace.reset_attempt_clock()
 
         first_note = indexed_notes[0][1] if indexed_notes else None
+        depth = session.pace.select_communication_depth()
         handoff_text = dlg.render(
             "handoff",
             first_pitch=first_note.pitch if first_note else None,
             first_finger=first_note.fingering if (first_note and session.hint_level.exposes_fingering) else None,
             show_first_cue=session.hint_level.exposes_note_names,
+            depth=depth,
         )
         next_st = LessonState.TARGETED_PRACTICE if is_targeted else LessonState.GUIDED_PLAY
         self._save_checkpoint(session, reason="handoff_ready")
@@ -565,6 +580,9 @@ class TeacherOrchestrator:
         if event_type == "increase_challenge":
             return self._handle_increase_challenge(session)
 
+        if event_type == "set_energy_mode":
+            return self._handle_set_energy_mode(session, event)
+
         if event_type == "start_rhythm_pulse":
             return self._handle_start_rhythm_pulse(session, now)
 
@@ -597,7 +615,13 @@ class TeacherOrchestrator:
             if session.active_attempt is None:
                 return self.get_state(profile_id)
             idle_s = max(0.0, now - session.last_activity_s)
-            outcome = evaluate_hesitation(session.active_attempt, idle_seconds=idle_s, config=self.config)
+            adaptive_thresh = session.pace.compute_adaptive_hesitation_s(self.config.hesitation_timeout_s)
+            outcome = evaluate_hesitation(
+                session.active_attempt,
+                idle_seconds=idle_s,
+                config=self.config,
+                threshold_override_s=adaptive_thresh,
+            )
             if outcome is None:
                 return self.get_state(profile_id)
             dlg = self._dialogue_for(session.profile_id)
@@ -685,6 +709,9 @@ class TeacherOrchestrator:
             config=self.config,
             targeted_cycles_used=session.targeted_cycles_used,
         )
+        # Update objective in-session pace tracker (never emotion inference!)
+        is_correct_note = outcome.action in {"advance_silent", "advance_after_recovery", "complete_attempt"}
+        session.pace.record_note(now, correct=is_correct_note)
         dlg = self._dialogue_for(session.profile_id)
 
         # Case 1: Trigger 2-3 note targeted micro-segment isolation (§6)
@@ -778,7 +805,8 @@ class TeacherOrchestrator:
             return self._record_decision(session, decision)
 
         token = self._next_token(session)
-        speech = dlg.render(outcome.utterance_intent, **outcome.utterance_ctx)
+        depth = session.pace.select_communication_depth()
+        speech = dlg.render(outcome.utterance_intent, depth=depth, **outcome.utterance_ctx)
         decision = Decision(
             action=outcome.action,
             target_segment=session.active_segment,
@@ -891,13 +919,32 @@ class TeacherOrchestrator:
                 session.pre_intervention_first_pass = None
         self._save_checkpoint(session, reason="guided_unit_completed")
 
+        session.pace.units_completed += 1
         token = self._next_token(session)
-        speech = dlg.render(
-            "guided_complete",
-            learner_name=session.learner_name,
-            goal_label=session.active_segment.label if session.active_segment else "that phrase",
-            first_pass_percent=metrics_dict.get("first_pass_percent"),
+        elapsed_s = max(0.0, float(self._clock()) - session.started_at_s)
+        offer_natural_stop = session.pace.should_offer_natural_stop(
+            elapsed_session_s=elapsed_s,
+            target_minutes=session.target_session_minutes,
+            just_succeeded=True,
         )
+        if offer_natural_stop:
+            session.pace.natural_stop_offered = True
+            speech = dlg.render(
+                "natural_stop_offer",
+                learner_name=session.learner_name,
+                goal_label=session.active_segment.label if session.active_segment else "that phrase",
+            )
+            review_intent = "natural_stop_offer"
+            review_reason = "natural_high_note_stop_offered"
+        else:
+            speech = dlg.render(
+                "guided_complete",
+                learner_name=session.learner_name,
+                goal_label=session.active_segment.label if session.active_segment else "that phrase",
+                first_pass_percent=metrics_dict.get("first_pass_percent"),
+            )
+            review_intent = "guided_complete"
+            review_reason = "guided_completed_without_90_gate"
         has_next = session.unit_index + 1 < len(session.unit_ids)
         offers: list[str] = ["start_independent", "continue_guided"]
         if has_next:
@@ -909,8 +956,8 @@ class TeacherOrchestrator:
             target_segment=session.active_segment,
             hint_level=session.hint_level,
             tempo=self.config.demo_tempo_scale,
-            reason_code="guided_completed_without_90_gate",
-            utterance_intent="guided_complete",
+            reason_code=review_reason,
+            utterance_intent=review_intent,
             next_state=LessonState.REVIEW,
             directive=AudioDirective(
                 generation_token=token,
@@ -1401,6 +1448,37 @@ class TeacherOrchestrator:
         # Already at H1 -> transition directly to hint-free independent check!
         return self._begin_independent_check(session)
 
+    def _handle_set_energy_mode(self, session: LessonSession, event: dict[str, Any]) -> dict[str, object]:
+        mode = normalize_energy_mode(str(event.get("energy_mode") or "calm"))
+        session.pace.energy_mode = mode
+        if mode == "short":
+            session.target_session_minutes = 5
+        elif self.profile_store is not None:
+            prefs = self.profile_store.get_preferences(session.profile_id)
+            session.target_session_minutes = int(prefs.get("lesson_length_min") or self.config.session_target_minutes)
+        if self.profile_store is not None:
+            self.profile_store.update_preferences(session.profile_id, energy_mode=mode)
+        dlg = self._dialogue_for(session.profile_id)
+        token = self._next_token(session)
+        speech = dlg.render("energy_mode_updated", energy_mode=mode)
+        decision = Decision(
+            action="update_energy_mode",
+            target_segment=session.active_segment,
+            hint_level=session.hint_level,
+            tempo=session.pace.recommended_demo_tempo(self.config.demo_tempo_scale, self.config.slow_demo_tempo_scale),
+            reason_code=f"energy_mode_{mode}",
+            utterance_intent="energy_mode_updated",
+            next_state=session.state,
+            directive=AudioDirective(
+                generation_token=token,
+                action="speak",
+                caption_text=speech,
+                speech_text=speech,
+            ),
+            highlight_target_key=(session.state != LessonState.INDEPENDENT_CHECK and session.hint_level.exposes_target_key),
+        )
+        return self._record_decision(session, decision)
+
     def _handle_start_rhythm_pulse(self, session: LessonSession, now: float) -> dict[str, object]:
         """Gradual rhythm stage 1: 4-beat steady pulse exercise before full-tempo melody (§9)."""
         session.rhythm_stage = "pulse_warmup"
@@ -1585,6 +1663,7 @@ class TeacherOrchestrator:
             "rhythm_stage": session.rhythm_stage,
             "last_pulse_evidence": session.last_pulse_evidence,
             "timing_mastery_claimed": False,  # Never claim timing mastery from untimed exercises (§9)
+            "adaptation": session.pace.to_dict(base_timeout_s=self.config.hesitation_timeout_s),
             "config": self.config.to_dict(),
             "ignored": ignored,
             "ignore_reason": ignore_reason,

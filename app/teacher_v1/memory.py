@@ -27,6 +27,9 @@ class LessonPlan:
     teacher_name: str
     preferred_tempo_scale: float
     lesson_length_min: int
+    energy_mode: str = "calm"
+    communication_style: str = "balanced"
+    zero_waste_trimmed: bool = False
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -46,6 +49,9 @@ class LessonPlan:
             "teacher_name": self.teacher_name,
             "preferred_tempo_scale": self.preferred_tempo_scale,
             "lesson_length_min": self.lesson_length_min,
+            "energy_mode": self.energy_mode,
+            "communication_style": self.communication_style,
+            "zero_waste_trimmed": self.zero_waste_trimmed,
         }
 
 
@@ -230,6 +236,19 @@ def plan_next_lesson(
     if last_goal_label is None and due_review_unit:
         last_goal_label = unit_labels.get(due_review_unit)
 
+    energy_mode = str(prefs.get("energy_mode") or "calm")
+    comm_style = str(prefs.get("communication_style") or "balanced")
+    zero_waste_trimmed = False
+
+    # Zero-waste short-session optimization: skip already mastered filler units
+    # and cap the active plan to at most 2 highest-impact goals so a 5-min session counts!
+    if energy_mode == "short" and len(planned) > 2:
+        unmastered_tail = tuple(u for u in planned[1:] if not _is_verified_mastered(u))
+        focused_second = unmastered_tail[:1] if unmastered_tail else planned[1:2]
+        planned = (planned[0],) + focused_second
+        zero_waste_trimmed = True
+        summary = f"Short 5-minute focus: {unit_labels.get(planned[0], planned[0])} (zero-waste plan)."
+
     return LessonPlan(
         profile_id=profile_id,
         is_returning=is_returning,
@@ -246,5 +265,8 @@ def plan_next_lesson(
         plan_summary_en=summary,
         teacher_name=str(prefs.get("teacher_name") or "Emma"),
         preferred_tempo_scale=float(prefs.get("preferred_tempo_scale") or 1.0),
-        lesson_length_min=int(prefs.get("lesson_length_min") or 12),
+        lesson_length_min=5 if energy_mode == "short" else int(prefs.get("lesson_length_min") or 12),
+        energy_mode=energy_mode,
+        communication_style=comm_style,
+        zero_waste_trimmed=zero_waste_trimmed,
     )
