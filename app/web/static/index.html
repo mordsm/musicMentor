@@ -115,6 +115,14 @@
           <span id="step-counter-text" class="step-counter-label">שלב 1 מתוך 8</span>
           <span class="dot-sep" aria-hidden="true">·</span>
           <strong id="piece-subtitle" class="piece-title-compact">למרי הייתה כבשה קטנה</strong>
+          <label for="piece-catalog-select" class="visually-hidden">בחירת יצירה</label>
+          <select
+            id="piece-catalog-select"
+            class="piece-catalog-select"
+            aria-label="בחירת יצירה"
+            data-explain-title="Piece Selector"
+            data-explain="Switch between Lesson 1 (Mary Had a Little Lamb) and additional classical pieces like Beethoven's Ode to Joy, all using the same interactive staff, keyboard, and Private Lesson teacher."
+          ></select>
         </div>
         <span
           id="active-phrase-chip"
@@ -397,6 +405,7 @@
                 <button type="button" id="btn-pl-explain" class="pl-mini-btn" title="Explain again simply ('I don't understand')">❓ Explain</button>
                 <button type="button" id="btn-pl-finger" class="pl-mini-btn" title="Ask suggested finger ('Which finger?')">☝ Finger?</button>
                 <button type="button" id="btn-pl-challenge" class="pl-mini-btn" title="Reduce hints or try alone ('This is too easy')">⚡ Harder</button>
+                <button type="button" id="btn-pl-pulse" class="pl-mini-btn" title="4-beat steady pulse warm-up before tempo play">🥁 Pulse</button>
                 <button type="button" id="btn-pl-voice" class="pl-mini-btn" aria-pressed="false" title="Optional English voice commands (off by default)">🎙 Mic Off</button>
                 <button type="button" id="btn-pl-pause" class="pl-mini-btn" title="Pause or resume lesson ('Pause' / 'Resume')">⏸ Pause</button>
                 <button type="button" id="btn-pl-skip" class="pl-mini-btn" title="Skip this unit (marked unverified)">⏭ Skip</button>
@@ -701,6 +710,29 @@
               <span class="drawer-stat-label">תווים מוכרים (אוקטבה ומפתח)</span>
               <strong id="prof-known-notes">טרם נרשמו</strong>
             </div>
+          </div>
+        </div>
+
+        <div class="drawer-section" id="prof-teacher-memory-section">
+          <h3>זיכרון והמלצות המורה (Teacher Memory)</h3>
+          <div class="drawer-stats-grid">
+            <div class="drawer-stat">
+              <span class="drawer-stat-label">יעד מומלץ לשיעור הבא</span>
+              <strong id="prof-teacher-next-goal" dir="ltr">Loading plan…</strong>
+            </div>
+            <div class="drawer-stat">
+              <span class="drawer-stat-label">מעברים מאתגרים שנשמרו</span>
+              <strong id="prof-teacher-errors" dir="ltr">None recorded yet</strong>
+            </div>
+            <div class="drawer-stat">
+              <span class="drawer-stat-label">שיפור מדיד לאחר תרגול ממוקד</span>
+              <strong id="prof-teacher-interventions" dir="ltr">No comparable baseline yet</strong>
+            </div>
+          </div>
+          <div class="drawer-inline-form">
+            <label for="teacher-name-input" class="visually-hidden">שם המורה</label>
+            <input type="text" id="teacher-name-input" class="studio-input" maxlength="32" placeholder="שם המורה (ברירת מחדל: Emma)" />
+            <button type="button" id="btn-save-teacher-name" class="btn-studio btn-surface">שמור שם מורה</button>
           </div>
         </div>
 

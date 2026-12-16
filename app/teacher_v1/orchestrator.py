@@ -113,17 +113,52 @@ class TeacherOrchestrator:
         return session.generation_token
 
     def _step_to_segment(self, step_id: str) -> tuple[PieceV1, SegmentRef, tuple[tuple[int, NoteContentEvent], ...]]:
-        step = self._steps_by_id[step_id]
-        piece = self.pieces_by_id[step.piece_id]
-        seg = SegmentRef(
-            piece_id=piece.id,
-            piece_revision=piece.revision,
-            phrase_id=step.phrase_id,
-            step_id=step.step_id,
-            label=_ENGLISH_UNIT_LABELS.get(step.step_id, step.title_he),
-        )
-        indexed_notes, _, _ = slice_segment_notes(piece, seg)
-        return piece, seg, indexed_notes
+        if step_id in self._steps_by_id:
+            step = self._steps_by_id[step_id]
+            piece = self.pieces_by_id[step.piece_id]
+            seg = SegmentRef(
+                piece_id=piece.id,
+                piece_revision=piece.revision,
+                phrase_id=step.phrase_id,
+                step_id=step.step_id,
+                label=_ENGLISH_UNIT_LABELS.get(step.step_id, step.title_he),
+            )
+            indexed_notes, _, _ = slice_segment_notes(piece, seg)
+            return piece, seg, indexed_notes
+
+        # Dynamic PieceV1 phrase/full unit IDs (e.g. "ode_to_joy_c_major_rh:p1" or "ode_to_joy_c_major_rh:full")
+        if ":" in step_id:
+            p_id, part = step_id.split(":", 1)
+            if p_id in self.pieces_by_id:
+                piece = self.pieces_by_id[p_id]
+                phrase_id = None if part == "full" else part
+                en_title = "Ode to Joy" if "ode_to_joy" in p_id else piece.id.replace("_", " ")
+                if phrase_id is None:
+                    label = f"the complete melody of {en_title}"
+                else:
+                    p_num = part.removeprefix("p")
+                    label = f"phrase {p_num} of {en_title}"
+                seg = SegmentRef(
+                    piece_id=piece.id,
+                    piece_revision=piece.revision,
+                    phrase_id=phrase_id,
+                    step_id=step_id,
+                    label=label,
+                )
+                indexed_notes, _, _ = slice_segment_notes(piece, seg)
+                return piece, seg, indexed_notes
+
+        raise KeyError(f"unknown lesson unit {step_id!r}")
+
+    def units_for_piece(self, piece_id: str) -> tuple[str, ...]:
+        """Build ordered canonical phrase + full-melody teaching units for any registered PieceV1."""
+        if piece_id == "mary_had_a_little_lamb_c_major_rh":
+            return tuple(s.step_id for s in self._steps)
+        piece = self.pieces_by_id.get(piece_id)
+        if piece is None:
+            raise ValueError(f"unknown piece_id {piece_id!r}")
+        phrase_units = tuple(f"{piece.id}:{ph.id}" for ph in piece.phrases)
+        return phrase_units + (f"{piece.id}:full",)
 
     def _phrase_note_count(self, piece: PieceV1, phrase_id: str | None) -> int:
         events, _, _ = slice_piece_events(piece, phrase_id)
@@ -205,12 +240,15 @@ class TeacherOrchestrator:
         profile_id: str,
         *,
         unit_ids: tuple[str, ...] | None = None,
+        piece_id: str | None = None,
         start_step_id: str | None = None,
         is_returning: bool | None = None,
         teacher_name: str | None = None,
         resume_checkpoint: bool = True,
     ) -> dict[str, object]:
         """Start (or resume from safe checkpoint) an authoritative Private Lesson for one isolated learner."""
+        if piece_id and piece_id != "mary_had_a_little_lamb_c_major_rh" and unit_ids is None:
+            unit_ids = self.units_for_piece(piece_id)
         all_units = tuple(s.step_id for s in self._steps)
         learner_name = profile_id
         returning = bool(is_returning)
@@ -585,6 +623,8 @@ class TeacherOrchestrator:
             return self._record_decision(session, decision)
 
         if event_type == "note_on":
+            if session.rhythm_stage == "pulse_warmup" and session.state == LessonState.GUIDED_PLAY:
+                return self._handle_pulse_tap(session, event, now)
             return self._handle_note_on(session, event, now)
 
         if event_type == "finish_independent":

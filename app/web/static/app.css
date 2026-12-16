@@ -1938,6 +1938,23 @@ body[data-explain-mode="true"] [data-explain-highlight="true"] {
   color: #fde68a;
 }
 
+.piece-catalog-select {
+  margin-inline-start: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(15, 23, 42, 0.72);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.piece-catalog-select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 /* ---------------------------------------------------------------------------
    Responsive Mobile Layout (< 760px)
    --------------------------------------------------------------------------- */

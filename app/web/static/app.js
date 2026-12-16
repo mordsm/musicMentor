@@ -164,6 +164,7 @@
     btnOpenDiagnosisProfile: document.getElementById("btn-open-diagnosis-profile"),
     // Lesson strip
     subtitle: document.getElementById("piece-subtitle"),
+    pieceCatalogSelect: document.getElementById("piece-catalog-select"),
     stepCounterText: document.getElementById("step-counter-text"),
     activePhraseChip: document.getElementById("active-phrase-chip"),
     statusLive: document.getElementById("status-live"),
@@ -182,6 +183,11 @@
     profKnownNotes: document.getElementById("prof-known-notes"),
     profSkillsSummary: document.getElementById("prof-skills-summary"),
     profAttemptsSummary: document.getElementById("prof-attempts-summary"),
+    profTeacherNextGoal: document.getElementById("prof-teacher-next-goal"),
+    profTeacherErrors: document.getElementById("prof-teacher-errors"),
+    profTeacherInterventions: document.getElementById("prof-teacher-interventions"),
+    teacherNameInput: document.getElementById("teacher-name-input"),
+    btnSaveTeacherName: document.getElementById("btn-save-teacher-name"),
     currentStepGoal: document.getElementById("current-step-goal"),
     // Modes, Popovers & Actions
     btnMoreModes: document.getElementById("btn-more-modes"),
@@ -223,6 +229,7 @@
     btnPlExplain: document.getElementById("btn-pl-explain"),
     btnPlFinger: document.getElementById("btn-pl-finger"),
     btnPlChallenge: document.getElementById("btn-pl-challenge"),
+    btnPlPulse: document.getElementById("btn-pl-pulse"),
     btnPlVoice: document.getElementById("btn-pl-voice"),
     btnPlPause: document.getElementById("btn-pl-pause"),
     btnPlSkip: document.getElementById("btn-pl-skip"),
@@ -1865,6 +1872,73 @@
     }
   }
 
+  function renderTeacherMemoryPanel(plan, memory) {
+    if (els.profTeacherNextGoal) {
+      els.profTeacherNextGoal.textContent = plan?.plan_summary_en || "Ready to begin Lesson 1.";
+    }
+    if (els.profTeacherErrors) {
+      const errs = memory?.error_aggregates || [];
+      if (errs.length) {
+        els.profTeacherErrors.textContent = errs
+          .slice(0, 3)
+          .map((e) => `${e.transition_key} (${e.error_count}×)`)
+          .join(" · ");
+      } else {
+        els.profTeacherErrors.textContent = "None recorded yet";
+      }
+    }
+    if (els.profTeacherInterventions) {
+      const ints = (memory?.intervention_outcomes || []).filter((o) => o.delta_pp !== null && o.delta_pp !== undefined);
+      if (ints.length) {
+        const latest = ints[0];
+        const sign = Number(latest.delta_pp) >= 0 ? "+" : "";
+        els.profTeacherInterventions.textContent =
+          `${latest.before_first_pass_percent}% → ${latest.after_first_pass_percent}% (${sign}${latest.delta_pp} pp)`;
+      } else {
+        els.profTeacherInterventions.textContent = "No comparable baseline yet";
+      }
+    }
+    if (els.teacherNameInput && memory?.preferences?.teacher_name) {
+      els.teacherNameInput.placeholder = `שם המורה (${memory.preferences.teacher_name})`;
+    }
+  }
+
+  function populatePieceCatalog() {
+    if (!els.pieceCatalogSelect || !state.lessonBundle) return;
+    const catalog = state.lessonBundle.catalog || [];
+    els.pieceCatalogSelect.innerHTML = "";
+    for (const item of catalog) {
+      const opt = document.createElement("option");
+      opt.value = item.id;
+      opt.textContent = item.title_he;
+      els.pieceCatalogSelect.appendChild(opt);
+    }
+    if (!state.selectedCatalogPieceId && catalog.length) {
+      state.selectedCatalogPieceId = catalog[0].id;
+    }
+    if (state.selectedCatalogPieceId) {
+      els.pieceCatalogSelect.value = state.selectedCatalogPieceId;
+    }
+  }
+
+  async function selectCatalogPiece(pieceId) {
+    await exitPrivateLessonSilently();
+    stopDemo();
+    state.selectedCatalogPieceId = pieceId;
+    if (pieceId === "mary_had_a_little_lamb_c_major_rh") {
+      if (els.lessonStepsBar) els.lessonStepsBar.hidden = false;
+      await selectLessonStep(state.activeProfile?.current_step_id || "step_single_note", { persist: false });
+      return;
+    }
+    const pieceObj = state.piecesMap[pieceId];
+    if (!pieceObj) return;
+    if (els.lessonStepsBar) els.lessonStepsBar.hidden = true;
+    els.stepCounterText.textContent = `יצירה נוספת · ${pieceObj.phrases?.length || 1} משפטים`;
+    loadPieceIntoView(pieceObj, pieceObj.phrases?.[0]?.id || null);
+    setMode("wait_for_note", { fromUserClick: false });
+    announce(`נטענה היצירה: ${pieceObj.title_he}`);
+  }
+
   async function refreshPrivateLessonPlan(profileId = state.activeProfileId) {
     if (!profileId) return;
     try {
@@ -1873,6 +1947,7 @@
       const data = await resp.json();
       const plan = data.plan || null;
       state.privateLessonPlan = plan;
+      renderTeacherMemoryPanel(plan, data.memory || null);
       const savedVoice = data.memory?.preferences?.preferred_voice;
       if (savedVoice && els.voiceSelect) {
         state.preferredVoiceName = savedVoice;
@@ -1900,13 +1975,17 @@
     stopExplainSpeech();
     stopDemo(false);
     try {
+      const payload = {
+        profile_id: state.activeProfileId,
+        resume_checkpoint: true,
+      };
+      if (state.selectedCatalogPieceId && state.selectedCatalogPieceId !== "mary_had_a_little_lamb_c_major_rh") {
+        payload.piece_id = state.selectedCatalogPieceId;
+      }
       const resp = await fetch("/api/teacher/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          profile_id: state.activeProfileId,
-          resume_checkpoint: true,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await resp.json();
       if (resp.ok && data.teacher) {
@@ -3398,6 +3477,26 @@
     if (els.btnPlExplain) els.btnPlExplain.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "explain_again" }));
     if (els.btnPlFinger) els.btnPlFinger.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "ask_finger" }));
     if (els.btnPlChallenge) els.btnPlChallenge.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "increase_challenge" }));
+    if (els.btnPlPulse) els.btnPlPulse.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "start_rhythm_pulse" }));
+    if (els.pieceCatalogSelect) {
+      els.pieceCatalogSelect.addEventListener("change", () => selectCatalogPiece(els.pieceCatalogSelect.value));
+    }
+    if (els.btnSaveTeacherName) {
+      els.btnSaveTeacherName.addEventListener("click", async () => {
+        const name = (els.teacherNameInput?.value || "").trim();
+        if (!name || !state.activeProfileId) return;
+        const resp = await fetch(`/api/profiles/${encodeURIComponent(state.activeProfileId)}/preferences`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ teacher_name: name }),
+        });
+        if (resp.ok) {
+          els.teacherNameInput.value = "";
+          await refreshPrivateLessonPlan(state.activeProfileId);
+          setFeedback({ tone: "success", headline: `שם המורה עודכן ל-${name}.` });
+        }
+      });
+    }
     if (els.btnPlVoice) {
       els.btnPlVoice.addEventListener("click", () => {
         const vc = getTeacherVoice();
@@ -3649,6 +3748,7 @@
       const lessonData = await lessonResp.json();
       state.lessonBundle = lessonData.lesson;
       state.piecesMap = state.lessonBundle.pieces || {};
+      populatePieceCatalog();
 
       if (state.lessonBundle.syllabus_professional_review) {
         els.syllabusNote.textContent = `${state.lessonBundle.syllabus_professional_review}. כל נתוני הפרופילים נשמרים מקומית בלבד וללא שמירת זרם MIDI גולמי.`;

@@ -199,6 +199,19 @@ def create_mentor_web_handler(
             if path == "/api/lesson/first":
                 main_piece = primary_pieces[0] if primary_pieces else None
                 bundle = get_lesson_bundle_payload(main_piece)
+                for extra_piece in primary_pieces[1:]:
+                    bundle["pieces"][extra_piece.id] = piece_to_ui_payload(extra_piece)
+                bundle["catalog"] = [
+                    {
+                        "id": p.id,
+                        "title_he": p.title_he,
+                        "tempo_bpm": p.tempo_bpm,
+                        "bar_count": p.bar_count,
+                        "note_count": len(p.note_events),
+                        "is_lesson_one": p.id == "mary_had_a_little_lamb_c_major_rh",
+                    }
+                    for p in primary_pieces
+                ]
                 bundle["diagnosis_spec"] = get_diagnosis_spec()
                 self._write_json(HTTPStatus.OK, {"lesson": bundle})
                 return
@@ -648,6 +661,7 @@ def create_mentor_web_handler(
                 try:
                     profile_id = str(payload.get("profile_id") or "learner_1")
                     start_step_id = payload.get("start_step_id")
+                    piece_id = payload.get("piece_id")
                     teacher_name = payload.get("teacher_name")
                     resume_checkpoint = bool(payload.get("resume_checkpoint", True))
                     raw_units = payload.get("unit_ids")
@@ -656,6 +670,7 @@ def create_mentor_web_handler(
                         state_doc = teacher.start_lesson(
                             profile_id,
                             unit_ids=unit_ids,
+                            piece_id=str(piece_id) if piece_id else None,
                             start_step_id=str(start_step_id) if start_step_id else None,
                             teacher_name=str(teacher_name) if teacher_name else None,
                             resume_checkpoint=resume_checkpoint,
