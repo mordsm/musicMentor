@@ -140,15 +140,20 @@ class MidiBridgeService:
             )
             adapter.start()
         except RuntimeError as pygame_exc:
-            # Seamless Windows fallback when pygame is not installed on portable PC
-            if self._midi_backend is None and "pygame.midi is not installed" in str(pygame_exc):
-                adapter = WinMMMidiInput(
-                    device_name,
-                    allowed_channels=allowed_channels,
-                    clock=self._clock,
-                )
-                adapter.start()
-                backend_label = "winmm_native"
+            # Seamless Windows WinMM fallback when pygame.midi is missing OR PortMidi fails on Windows
+            if self._midi_backend is None and (
+                "pygame.midi is not installed" in str(pygame_exc) or "WinMM" not in str(pygame_exc)
+            ):
+                try:
+                    adapter = WinMMMidiInput(
+                        device_name,
+                        allowed_channels=allowed_channels,
+                        clock=self._clock,
+                    )
+                    adapter.start()
+                    backend_label = "winmm_native"
+                except Exception:
+                    raise pygame_exc
             else:
                 raise
         assert adapter.resolved_device is not None

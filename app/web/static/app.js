@@ -2460,6 +2460,25 @@
   }
 
   function handleIncomingNoteOn(ev) {
+    // Always show real hardware MIDI activity on keyboard + status pill immediately (even during Private Lesson!)
+    const noteHe = hebrewNameForMidi(ev.pitch);
+    const nowMs = performance.now();
+    const lastFlash = state.lastVisualFlashByPitch.get(ev.pitch) || 0;
+    if (nowMs - lastFlash > 60) {
+      state.lastVisualFlashByPitch.set(ev.pitch, nowMs);
+      highlightKeyboardPitch(ev.pitch, state.hintKeyPitch);
+      els.activeNoteText.textContent = `${noteHe} (MIDI ${ev.pitch})`;
+    }
+    if (!ev.simulated && state.midiStatus.mode === "real_hardware") {
+      const chDisplay = typeof ev.channel === "number" ? ev.channel + 1 : 1;
+      els.midiStatusPill.dataset.connected = "true";
+      els.midiStatusPill.dataset.error = "false";
+      els.midiStatusPill.textContent = `● MIDI מחובר · ${noteHe}`;
+      if (els.settingsMidiStatus) {
+        els.settingsMidiStatus.textContent = `● אורגן מחובר: ${state.midiStatus.device_name} · נקלט ${noteHe} (MIDI ${ev.pitch}, ערוץ ${chDisplay})`;
+      }
+    }
+
     if (state.diagOpen) {
       recordDiagnosisPitch(ev.pitch);
       return;
@@ -2473,7 +2492,13 @@
           scheduleOrganNote(audioCtx, ev.pitch, audioCtx.currentTime + 0.005, 0.28, 0.22);
         });
       }
-      highlightKeyboardPitch(ev.pitch, state.hintKeyPitch);
+      const plSt = state.privateLessonState?.state;
+      if (plSt === "GREETING" || plSt === "DEMONSTRATE" || plSt === "EXPLAIN") {
+        setFeedback({
+          tone: "neutral",
+          headline: `נקלט ${noteHe} מהאורגן — המתן רגע לסיום ההדגמה של Emma.`,
+        });
+      }
       sendPrivateLessonEvent({
         event_type: "note_on",
         pitch: ev.pitch,
@@ -2494,23 +2519,7 @@
       });
     }
 
-    const nowMs = performance.now();
-    const lastFlash = state.lastVisualFlashByPitch.get(ev.pitch) || 0;
-    const noteHe = hebrewNameForMidi(ev.pitch);
-    if (nowMs - lastFlash > 80) {
-      state.lastVisualFlashByPitch.set(ev.pitch, nowMs);
-      highlightKeyboardPitch(ev.pitch, state.hintKeyPitch);
-      els.activeNoteText.textContent = `${noteHe} (MIDI ${ev.pitch})`;
-    }
-
     if (!ev.simulated && state.midiStatus.mode === "real_hardware") {
-      const chDisplay = typeof ev.channel === "number" ? ev.channel + 1 : 1;
-      els.midiStatusPill.dataset.connected = "true";
-      els.midiStatusPill.dataset.error = "false";
-      els.midiStatusPill.textContent = `● MIDI מחובר · ${noteHe}`;
-      if (els.settingsMidiStatus) {
-        els.settingsMidiStatus.textContent = `● אורגן מחובר: ${state.midiStatus.device_name} · נקלט ${noteHe} (MIDI ${ev.pitch}, ערוץ ${chDisplay})`;
-      }
       if (typeof ev.server_wall_ms === "number") {
         const srvWall = ev.server_wall_ms;
         window.requestAnimationFrame(() => {
@@ -3054,16 +3063,33 @@
       }
       updateMidiStatusUI(data.status, { detectedDevicesCount: devices.length });
 
-      if (autoConnect && devices.length > 0 && (!data.status || data.status.mode !== "real_hardware")) {
-        await connectMidiDevice(devices[0].name, els.midiChannelSelect.value);
+      if (autoConnect && devices.length > 0) {
+        // Always cleanly re-open hardware MIDI handle on fresh page load to recover from Windows sleep / USB suspend!
+        const targetDev =
+          (data.status?.mode === "real_hardware" && data.status?.device_name && devices.some((d) => d.name === data.status.device_name))
+            ? data.status.device_name
+            : devices[0].name;
+        await connectMidiDevice(targetDev, els.midiChannelSelect.value);
       }
     } catch (_err) {
       els.btnMidiConnect.disabled = true;
     }
   }
 
+  let sseReconnectTimer = null;
+
   function connectMidiSse() {
-    if (midiEventSource) midiEventSource.close();
+    if (sseReconnectTimer) {
+      window.clearTimeout(sseReconnectTimer);
+      sseReconnectTimer = null;
+    }
+    if (midiEventSource) {
+      try {
+        midiEventSource.close();
+      } catch (_err) {
+        // Ignore
+      }
+    }
     midiEventSource = new EventSource("/api/midi/stream");
     midiEventSource.onmessage = (msg) => {
       try {
@@ -3078,6 +3104,15 @@
         }
       } catch (_err) {
         // Ignore
+      }
+    };
+    midiEventSource.onerror = () => {
+      if (midiEventSource && midiEventSource.readyState === EventSource.CLOSED) {
+        sseReconnectTimer = window.setTimeout(() => {
+          sseReconnectTimer = null;
+          connectMidiSse();
+          refreshMidiDevices({ autoConnect: true });
+        }, 1500);
       }
     };
   }
@@ -3792,6 +3827,14 @@
       if (event.key === "ArrowLeft" || event.key === "PageUp") {
         event.preventDefault();
         selectPhraseIndex(state.selectedPhraseIndex - 1);
+      }
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        if (!midiEventSource || midiEventSource.readyState !== EventSource.OPEN) {
+          connectMidiSse();
+        }
       }
     });
 
