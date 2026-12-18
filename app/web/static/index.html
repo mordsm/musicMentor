@@ -474,8 +474,29 @@
         <div
           class="keyboard-stage"
           data-explain-title="Virtual Keyboard (C4 to C5)"
-          data-explain="Interactive one-octave keyboard from Middle C to C5, arranged strictly left-to-right. The glowing blue key and numbered circle show the target note and suggested finger in Learning mode. You can click any key directly or play on your USB MIDI organ."
+          data-explain="Interactive one-octave keyboard from Middle C to C5, arranged strictly left-to-right. You can switch the key highlight between the upcoming note you need to play next (default) or the current note you are pressing."
         >
+          <div class="keyboard-mode-bar">
+            <span class="keyboard-mode-label">סימון בפסנתר:</span>
+            <div class="keyboard-mode-toggle" role="group" aria-label="מצב סימון קלידים בפסנתר">
+              <button
+                type="button"
+                id="btn-kbd-mode-upcoming"
+                class="kbd-mode-btn"
+                data-kbd-mode="upcoming"
+                aria-pressed="true"
+                title="מסמן בפסנתר את התו הבא שצריך לנגן (ברירת מחדל)"
+              >התו העתידי</button>
+              <button
+                type="button"
+                id="btn-kbd-mode-current"
+                class="kbd-mode-btn"
+                data-kbd-mode="current"
+                aria-pressed="false"
+                title="מסמן בפסנתר את התו שאתה לוחץ עליו כרגע"
+              >התו הנוכחי</button>
+            </div>
+          </div>
           <div id="keyboard-viewport" class="keyboard-viewport" dir="ltr">
             <div id="virtual-keyboard" class="virtual-keyboard" role="group" aria-label="מקלדת וירטואלית מדו 4 עד דו 5"></div>
           </div>

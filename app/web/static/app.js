@@ -51,6 +51,7 @@
     theme: window.localStorage.getItem("music_mentor_theme") || "dark",
     showHebrewNames: true,
     showFingering: true,
+    keyboardHighlightMode: window.localStorage.getItem("music_mentor_kbd_highlight_mode") === "current" ? "current" : "upcoming",
     zoom: 1.0,
     highContrast: false,
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -1017,12 +1018,16 @@
 
   function highlightKeyboardPitch(activePitch, hintPitch = state.hintKeyPitch) {
     const blind = isBlindEvaluationMode();
-    const showTarget = state.mode === "wait_for_note" && !blind && state.targetPitch !== null;
+    const isUpcomingMode = state.keyboardHighlightMode !== "current";
+    const inGuidedPlay = state.mode === "wait_for_note" || state.privateLessonActive;
+    const showTarget = inGuidedPlay && !blind && isUpcomingMode && state.targetPitch !== null;
+    const showPressed = !inGuidedPlay || state.isPlaying || !isUpcomingMode || blind;
     const allowFinger = state.showFingering && !blind;
+
     els.virtualKeyboard.querySelectorAll(".piano-key").forEach((el) => {
       const midi = Number(el.dataset.midi);
-      const isAct = activePitch !== null && midi === activePitch;
-      const isHnt = !isAct && hintPitch !== null && midi === hintPitch;
+      const isAct = showPressed && activePitch !== null && midi === activePitch;
+      const isHnt = !isAct && !blind && hintPitch !== null && midi === hintPitch;
       const isTgt = !isAct && !isHnt && showTarget && midi === state.targetPitch;
       el.classList.toggle("is-active", isAct);
       el.classList.toggle("is-hint", isHnt);
@@ -1030,8 +1035,8 @@
 
       let fingerNum = null;
       if (allowFinger) {
-        if (isAct && state.activeFinger) fingerNum = state.activeFinger;
-        else if (isTgt && state.targetFinger) fingerNum = state.targetFinger;
+        if (isTgt && state.targetFinger) fingerNum = state.targetFinger;
+        else if (isAct && state.activeFinger) fingerNum = state.activeFinger;
       }
       el.classList.toggle("has-finger", Boolean(fingerNum));
       const fBadge = el.querySelector(".key-finger-badge");
@@ -1040,6 +1045,15 @@
       const badge = el.querySelector(".key-active-badge");
       if (badge) badge.textContent = isHnt ? "★ רמז" : "";
     });
+  }
+
+  function setKeyboardHighlightMode(nextMode) {
+    state.keyboardHighlightMode = nextMode === "current" ? "current" : "upcoming";
+    window.localStorage.setItem("music_mentor_kbd_highlight_mode", state.keyboardHighlightMode);
+    document.querySelectorAll(".kbd-mode-btn").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.kbdMode === state.keyboardHighlightMode));
+    });
+    highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
   }
 
   // ---------------------------------------------------------------------------
@@ -2542,6 +2556,7 @@
     const lastFlash = state.lastVisualFlashByPitch.get(ev.pitch) || 0;
     if (nowMs - lastFlash > 60) {
       state.lastVisualFlashByPitch.set(ev.pitch, nowMs);
+      state.activePitch = ev.pitch;
       highlightKeyboardPitch(ev.pitch, state.hintKeyPitch);
       els.activeNoteText.textContent = `${noteHe} (MIDI ${ev.pitch})`;
     }
@@ -3828,6 +3843,9 @@
       renderStaff();
       highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
     });
+    document.querySelectorAll(".kbd-mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setKeyboardHighlightMode(btn.dataset.kbdMode));
+    });
     els.zoomSelect.addEventListener("change", () => {
       state.zoom = Number(els.zoomSelect.value) || 1.0;
       renderStaff();
@@ -3935,6 +3953,7 @@
     updateToggleVisual(els.btnHebrewNames, state.showHebrewNames);
     updateToggleVisual(els.btnFingering, state.showFingering);
     updateToggleVisual(els.btnReducedMotion, state.reducedMotion);
+    setKeyboardHighlightMode(state.keyboardHighlightMode);
     bindEvents();
     connectMidiSse();
     refreshMidiDevices({ autoConnect: true });
