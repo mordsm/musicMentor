@@ -449,8 +449,25 @@
     els.voiceSelect.value = currentVal;
   }
 
+  function solfegeTextForEnglishTts(text) {
+    if (!text) return "";
+    return String(text)
+      .replace(/\bmiddle Do\b/g, "middle Doh")
+      .replace(/\bhigh Do\b/g, "high Doh")
+      .replace(/\bDo sharp\b/g, "Doh sharp")
+      .replace(/\bRe sharp\b/g, "Ray sharp")
+      .replace(/\bFa sharp\b/g, "Fah sharp")
+      .replace(/\bLa sharp\b/g, "Lah sharp")
+      .replace(/\bDo\b(?!\s+you\b)/g, "Doh")
+      .replace(/\bRe\b/g, "Ray")
+      .replace(/\bMi\b/g, "Mee")
+      .replace(/\bFa\b/g, "Fah")
+      .replace(/\bLa\b/g, "Lah")
+      .replace(/\bSi\b/g, "See");
+  }
+
   function createSoftEnglishUtterance(text) {
-    const utt = new SpeechSynthesisUtterance(text);
+    const utt = new SpeechSynthesisUtterance(solfegeTextForEnglishTts(text));
     utt.lang = "en-US";
     utt.rate = 0.91;   // Calm, unhurried teacher pace
     utt.pitch = 0.96;  // Slightly warmer, softer timbre
@@ -621,9 +638,20 @@
     else run();
   }
 
-  function englishNameForMidi(midi) {
+  const MIDI_SOLFEGE_NAMES = [
+    "Do", "Do sharp", "Re", "Re sharp", "Mi", "Fa",
+    "Fa sharp", "Sol", "Sol sharp", "La", "La sharp", "Si",
+  ];
+
+  function solfegeNameForMidi(midi) {
     if (!Number.isInteger(midi) || midi < 0 || midi > 127) return `MIDI ${midi}`;
-    return `${MIDI_ENGLISH_NAMES[midi % 12]} ${Math.floor(midi / 12) - 1}`;
+    if (midi === 60) return "middle Do";
+    if (midi === 72) return "high Do";
+    return MIDI_SOLFEGE_NAMES[midi % 12];
+  }
+
+  function englishNameForMidi(midi) {
+    return solfegeNameForMidi(midi);
   }
 
   function coachAnnounceStepStart() {
@@ -633,7 +661,7 @@
     if (!first) return;
     const intro = STEP_COACH_INTROS[state.currentStepId] || "Let's practice this phrase.";
     const fingerPart = first.fingering ? `, with finger ${first.fingering}` : "";
-    speakCoachEnglish(`${intro} Start by playing ${first.spelling}${fingerPart}.`, { delayMs: 120 });
+    speakCoachEnglish(`${intro} Start by playing ${solfegeNameForMidi(first.pitch)}${fingerPart}.`, { delayMs: 120 });
   }
 
   function hebrewNameForMidi(midi) {
@@ -1202,8 +1230,8 @@
     const firstBarLogicalW = visibleBars.length === 1 ? 340 : visibleBars.length === 2 ? 270 : 230;
     const regularBarLogicalW = visibleBars.length === 2 ? 240 : 196;
     const rowLogicalW = firstBarLogicalW + (barsPerRow - 1) * regularBarLogicalW + padX * 2;
-    const rowLogicalH = rowCount === 1 ? 124 : 118;
-    const totalLogicalH = rowCount * rowLogicalH + 22;
+    const rowLogicalH = rowCount === 1 ? 136 : 130;
+    const totalLogicalH = rowCount * rowLogicalH + 28;
 
     const svgWidth = Math.round(rowLogicalW * totalScale);
     const svgHeight = Math.round(totalLogicalH * totalScale);
@@ -1241,11 +1269,31 @@
     context.setFillStyle(noteInkColor);
     context.setStrokeStyle(staffLineColor);
 
+    const isErrorStopped = Boolean(
+      (!state.privateLessonActive && state.noteConsecutiveWrong > 0) ||
+      (state.privateLessonActive &&
+        ["correct_pitch", "highlight_target"].includes(state.privateLessonState?.decision?.action || ""))
+    );
+    const isCurrentMode = !isErrorStopped && state.keyboardHighlightMode === "current";
+    const markerColor = state.highContrast
+      ? "#ffea00"
+      : (isErrorStopped ? "#f59e0b" : (isCurrentMode ? "#22c55e" : (isDarkNotation ? "#38bdf8" : "#0284c7")));
+    const markerPillBg = state.highContrast
+      ? "#ffea00"
+      : (isErrorStopped ? "#f59e0b" : (isCurrentMode ? "#16a34a" : "#0284c7"));
+    const markerPillInk = (state.highContrast || isErrorStopped) ? "#0f172a" : "#ffffff";
+    const markerGlowFill = state.highContrast
+      ? "rgba(255, 234, 0, 0.28)"
+      : (isErrorStopped ? "rgba(245, 158, 11, 0.28)" : (isCurrentMode ? "rgba(34, 197, 94, 0.26)" : "rgba(56, 189, 248, 0.28)"));
+    const targetMarkerIdx = state.isPlaying
+      ? state.activeEventIndex
+      : getDesiredStaffMarkerEventIndex();
+
     visibleBars.forEach(({ bar, barIdx }, localIdx) => {
       const row = Math.floor(localIdx / barsPerRow);
       const col = localIdx % barsPerRow;
       const x = padX + (col === 0 ? 0 : firstBarLogicalW + (col - 1) * regularBarLogicalW);
-      const y = 24 + row * rowLogicalH;
+      const y = 34 + row * rowLogicalH;
       const width = col === 0 ? firstBarLogicalW : regularBarLogicalW;
 
       const inScope =
@@ -1327,8 +1375,9 @@
         if (ev.kind === "note" && ev.vexflow_accidental) {
           staveNote.addModifier(new VF.Accidental(ev.vexflow_accidental), 0);
         }
+        const isTargetNow = ev.kind === "note" && targetMarkerIdx !== null && targetMarkerIdx !== undefined && ev.event_index === targetMarkerIdx;
         const isDone = ev.kind === "note" && completedEventSet.has(ev.event_index);
-        const color = isDone ? completedNoteColor : (inScope ? noteInkColor : noteDimColor);
+        const color = isTargetNow ? markerColor : (isDone ? completedNoteColor : (inScope ? noteInkColor : noteDimColor));
         staveNote.setStyle({ fillStyle: color, strokeStyle: color });
 
         if (ev.kind === "note" && showFingeringOnStaff && ev.fingering) {
@@ -1398,19 +1447,13 @@
       });
     }
 
-    // Unmistakable "Where we stopped" playhead marker on TOP overlay (NO outer horizontal border lines!)
-    const isErrorStopped = Boolean(
-      (!state.privateLessonActive && state.noteConsecutiveWrong > 0) ||
-      (state.privateLessonActive &&
-        ["correct_pitch", "highlight_target"].includes(state.privateLessonState?.decision?.action || ""))
-    );
-    const isCurrentMode = !isErrorStopped && state.keyboardHighlightMode === "current";
-    const markerColor = state.highContrast
-      ? "#ffea00"
-      : (isErrorStopped ? "#f59e0b" : (isCurrentMode ? "#22c55e" : "#38bdf8"));
-    const markerGlowFill = state.highContrast
-      ? "rgba(255, 234, 0, 0.24)"
-      : (isErrorStopped ? "rgba(245, 158, 11, 0.24)" : (isCurrentMode ? "rgba(34, 197, 94, 0.22)" : "rgba(56, 189, 248, 0.22)"));
+    // Unmistakable "Continue here / Where we stopped" playhead marker on TOP overlay (NO outer horizontal border lines!)
+    const activeCursorNum = state.privateLessonActive
+      ? Number(state.privateLessonState?.guided_progress?.cursor || 0)
+      : Number(state.waitCursor || 0);
+    const badgeLabel = isErrorStopped
+      ? "עצרנו כאן"
+      : (isCurrentMode ? "נוכחי" : (activeCursorNum > 0 ? "המשך כאן" : "נגן כאן"));
 
     const activeMarker = document.createElementNS(svgNS, "g");
     activeMarker.setAttribute("id", "active-staff-marker");
@@ -1419,45 +1462,55 @@
 
     const colGlow = document.createElementNS(svgNS, "rect");
     colGlow.setAttribute("id", "active-staff-col");
-    colGlow.setAttribute("width", "32");
+    colGlow.setAttribute("width", "36");
     colGlow.setAttribute("height", "98");
     colGlow.setAttribute("rx", "8");
     colGlow.setAttribute("fill", markerGlowFill);
-    colGlow.setAttribute("stroke", "none");
+    colGlow.setAttribute("stroke", markerColor);
+    colGlow.setAttribute("stroke-width", "1.6");
+    colGlow.setAttribute("stroke-opacity", "0.8");
 
     const playheadLine = document.createElementNS(svgNS, "line");
     playheadLine.setAttribute("id", "active-staff-line");
     playheadLine.setAttribute("stroke", markerColor);
-    playheadLine.setAttribute("stroke-width", "2.4");
+    playheadLine.setAttribute("stroke-width", "2.5");
     playheadLine.setAttribute("stroke-dasharray", "3 3");
-    playheadLine.setAttribute("opacity", "0.9");
+    playheadLine.setAttribute("opacity", "0.95");
 
     const pointerArrow = document.createElementNS(svgNS, "polygon");
     pointerArrow.setAttribute("id", "active-staff-arrow");
-    pointerArrow.setAttribute("fill", markerColor);
+    pointerArrow.setAttribute("fill", markerPillBg);
+
+    const badgeBg = document.createElementNS(svgNS, "rect");
+    badgeBg.setAttribute("id", "active-staff-badge-bg");
+    badgeBg.setAttribute("width", "66");
+    badgeBg.setAttribute("height", "19");
+    badgeBg.setAttribute("rx", "9.5");
+    badgeBg.setAttribute("fill", markerPillBg);
+    badgeBg.setAttribute("stroke", "none");
 
     const pointerBadge = document.createElementNS(svgNS, "text");
     pointerBadge.setAttribute("id", "active-staff-badge");
     pointerBadge.setAttribute("font-size", "10.5");
     pointerBadge.setAttribute("font-weight", "800");
     pointerBadge.setAttribute("text-anchor", "middle");
-    pointerBadge.setAttribute("fill", markerColor);
+    pointerBadge.setAttribute("fill", markerPillInk);
     pointerBadge.setAttribute("stroke", "none");
-    pointerBadge.textContent = isErrorStopped ? "עצרנו כאן" : (isCurrentMode ? "נוכחי" : "כאן");
+    pointerBadge.textContent = badgeLabel;
 
     const halo = document.createElementNS(svgNS, "circle");
     halo.setAttribute("id", "active-staff-halo");
-    halo.setAttribute("r", "13");
+    halo.setAttribute("r", "14");
     halo.setAttribute("fill", markerGlowFill);
     halo.setAttribute("stroke", markerColor);
-    halo.setAttribute("stroke-width", "2.8");
+    halo.setAttribute("stroke-width", "3.2");
 
-    activeMarker.append(colGlow, playheadLine, pointerArrow, pointerBadge, halo);
+    activeMarker.append(colGlow, playheadLine, halo, badgeBg, pointerArrow, pointerBadge);
     overlayGroup.appendChild(activeMarker);
     if (svgEl) svgEl.appendChild(overlayGroup);
     const markerToDraw = state.isPlaying
       ? state.activeEventIndex
-      : (getDesiredStaffMarkerEventIndex() ?? state.activeEventIndex);
+      : (targetMarkerIdx ?? state.activeEventIndex);
     if (markerToDraw !== null && markerToDraw !== undefined) updateStaffMarker(markerToDraw);
   }
 
@@ -1467,6 +1520,7 @@
     const colGlow = document.getElementById("active-staff-col");
     const playheadLine = document.getElementById("active-staff-line");
     const pointerArrow = document.getElementById("active-staff-arrow");
+    const badgeBg = document.getElementById("active-staff-badge-bg");
     const pointerBadge = document.getElementById("active-staff-badge");
     const halo = document.getElementById("active-staff-halo");
     if (!marker || !halo) return;
@@ -1476,23 +1530,29 @@
       return;
     }
     if (colGlow) {
-      colGlow.setAttribute("x", String(info.x - 15));
+      colGlow.setAttribute("x", String(info.x - 18));
       colGlow.setAttribute("y", String(info.barTopY - 2));
     }
     if (playheadLine) {
       playheadLine.setAttribute("x1", String(info.x));
       playheadLine.setAttribute("x2", String(info.x));
       playheadLine.setAttribute("y1", String(info.barTopY - 2));
-      playheadLine.setAttribute("y2", String(info.barTopY + 92));
+      playheadLine.setAttribute("y2", String(info.barTopY + 94));
+    }
+    if (badgeBg) {
+      badgeBg.setAttribute("x", String(Math.max(4, info.x - 33)));
+      badgeBg.setAttribute("y", String(Math.max(2, info.barTopY - 29)));
+    }
+    if (pointerBadge) {
+      const bx = Math.max(37, info.x);
+      const by = Math.max(15, info.barTopY - 16);
+      pointerBadge.setAttribute("x", String(bx));
+      pointerBadge.setAttribute("y", String(by));
     }
     if (pointerArrow) {
       const ax = info.x;
-      const ay = info.barTopY + 3;
+      const ay = info.barTopY - 2;
       pointerArrow.setAttribute("points", `${ax - 6},${ay - 8} ${ax + 6},${ay - 8} ${ax},${ay}`);
-    }
-    if (pointerBadge) {
-      pointerBadge.setAttribute("x", String(info.x));
-      pointerBadge.setAttribute("y", String(info.barTopY - 9));
     }
     halo.setAttribute("cx", String(info.x));
     halo.setAttribute("cy", String(info.y));
@@ -2025,6 +2085,33 @@
       } else if (pl.guided_progress) {
         els.metricProgress.textContent = `${pl.guided_progress.cursor}/${pl.guided_progress.total}`;
       }
+      const decAct = pl.decision?.action || "";
+      const expNote = pl.expected_note;
+      const expHe = expNote ? hebrewNameForMidi(expNote.pitch) : "";
+      if (decAct === "correct_pitch" || decAct === "highlight_target") {
+        setFeedback({
+          tone: "warning",
+          headline: `עצרנו כאן — נגן את ${expHe} והמשך מיד הלאה ברצף.`,
+          action: decAct === "highlight_target" ? "הקליד הנכון מודגש בירוק למטה." : "",
+        });
+      } else if (decAct === "advance_after_recovery") {
+        setFeedback({
+          tone: "success",
+          headline: expHe ? `✓ תוקן! המשך עכשיו אל ${expHe} והלאה ללא הפסקה.` : "✓ תוקן! המשך לנגן.",
+        });
+      } else if (decAct === "handoff_to_learner") {
+        setFeedback({
+          tone: "neutral",
+          headline: expHe ? `תורך — התחל מ־${expHe} ונגן ברצף.` : "תורך לנגן.",
+        });
+      } else if (decAct === "advance_silent") {
+        setFeedback({
+          tone: "neutral",
+          headline: isFullMelodyActive()
+            ? "מנגן את המנגינה המלאה — המשך ברצף."
+            : (expHe ? `המשך אל ${expHe}` : "המשך לנגן."),
+        });
+      }
     } else if (st === "REVIEW" && pl.decision?.action === "independent_review" && pl.last_independent_result) {
       const al = pl.last_independent_result.alignment;
       const blk = pl.last_independent_result.block;
@@ -2083,6 +2170,9 @@
         onSpeechComplete: (tok) => sendPrivateLessonEvent({ event_type: "speech_complete", generation_token: tok }),
         onDemoComplete: (tok) => sendPrivateLessonEvent({ event_type: "demo_complete", generation_token: tok }),
       });
+    } else if (coord && pl.decision?.action === "advance_silent" && coord.isSpeaking && !coord.isDemonstrating) {
+      // Learner continued playing fluently right after recovery/handoff — stop trailing speech so flow is uninterrupted!
+      coord.cancelAll();
     }
   }
 
@@ -2775,10 +2865,11 @@
         state.noteConsecutiveWrong += 1;
         state.waitStreak = 0;
         const playedHe = hebrewNameForMidi(ev.pitch);
-        const playedEn = englishNameForMidi(ev.pitch);
+        const playedSolfege = solfegeNameForMidi(ev.pitch);
+        const expectedSolfege = solfegeNameForMidi(expected.pitch);
         const diff = ev.pitch - expected.pitch;
         const dirHe = diff > 0 ? "שמאלה (נמוך יותר)" : "ימינה (גבוה יותר)";
-        const dirEn = diff > 0 ? "lower" : "higher";
+        const dirEn = diff > 0 ? "to the left" : "to the right";
         const fingerEn = expected.fingering ? `, finger ${expected.fingering}` : "";
 
         // Progressive Teacher Feedback (Section 5):
@@ -2792,9 +2883,9 @@
             headline: `ניגנת ${playedHe} במקום ${expected.hebrew_name_with_octave} (עצרנו כאן).`,
             expected: expected.hebrew_name_with_octave,
             played: playedHe,
-            action: `זוז ${dirHe} אל ${expected.hebrew_name_with_octave} והמשך משם.`,
+            action: `זוז ${dirHe} אל ${expected.hebrew_name_with_octave} והמשך מיד הלאה.`,
           });
-          speakCoachEnglish(`That was ${playedEn}. Move ${dirEn} to ${expected.spelling}${fingerEn}.`);
+          speakCoachEnglish(`That was ${playedSolfege}. Play ${expectedSolfege} ${dirEn}${fingerEn}, then keep going.`);
         } else if (state.noteConsecutiveWrong === 2) {
           state.hintKeyPitch = expected.pitch;
           highlightKeyboardPitch(ev.pitch, expected.pitch);
@@ -2803,9 +2894,9 @@
             headline: `טעות שנייה ברצף — הקליד הנכון (${expected.hebrew_name_with_octave}) הודגש בירוק.`,
             expected: expected.hebrew_name_with_octave,
             played: playedHe,
-            action: `לחץ על הקליד המסומן ב־★ (${expected.spelling}) והמשך לנגן את שאר המקטע.`,
+            action: `לחץ על הקליד המסומן ב־★ (${expected.hebrew_name}) והמשך לנגן את שאר המקטע.`,
           });
-          speakCoachEnglish(`Look at the highlighted green key. Press ${expected.spelling}${fingerEn}.`);
+          speakCoachEnglish(`Look at the highlighted key. Play ${expectedSolfege}${fingerEn}, then keep going.`);
         } else {
           state.hintKeyPitch = expected.pitch;
           highlightKeyboardPitch(ev.pitch, expected.pitch);
@@ -2815,7 +2906,7 @@
             headline: `מדגים מהתו שעצרנו בו (${expected.hebrew_name_with_octave}) והתווים שאחריו.`,
             expected: expected.hebrew_name_with_octave,
             played: playedHe,
-            action: `הקשב ונגן את ${expected.spelling} ואת כל התווים הבאים אחריו.`,
+            action: `הקשב ונגן את ${expected.hebrew_name} ואת כל התווים הבאים אחריו.`,
           });
           startDemo(0.75, { isHint: true, eventIndices: remainingIndices }).then(() => {
             if (state.mode === "wait_for_note" && state.practiceActive) {
@@ -2846,7 +2937,15 @@
           ? "מנגן את המנגינה המלאה…"
           : `המתנה לתו ${state.waitCursor + 1} מתוך ${scopeNotes.length}`;
         updateTeacherPrompt();
-        if (fullMelody) {
+        const nextSolfege = solfegeNameForMidi(nextNote.pitch);
+        const nextFingerEn = nextNote.fingering ? `, finger ${nextNote.fingering}` : "";
+        if (recovered) {
+          setFeedback({
+            tone: "success",
+            headline: `✓ תוקן! המשך עכשיו אל ${nextNote.hebrew_name_with_octave} והלאה ללא הפסקה.`,
+          });
+          speakCoachEnglish(`Good — next is ${nextSolfege}, keep going.`);
+        } else if (fullMelody) {
           setFeedback({
             tone: "neutral",
             headline: "מנגן את המנגינה המלאה — המשך ברצף.",
@@ -2855,12 +2954,11 @@
           setFeedback({
             tone: "success",
             headline: `✓ נכון! ניגנת ${expected.hebrew_name_with_octave}.`,
-            action: `הבא: ${nextNote.hebrew_name} (${nextNote.spelling})`,
+            action: `הבא: ${nextNote.hebrew_name}`,
           });
           const isIntroStep = state.currentStepId === "step_single_note" || state.currentStepId === "step_short_seq";
-          const nextFingerEn = nextNote.fingering ? `, finger ${nextNote.fingering}` : "";
-          if (isIntroStep || recovered) {
-            speakCoachEnglish(`Good! Next, ${nextNote.spelling}${nextFingerEn}.`);
+          if (isIntroStep) {
+            speakCoachEnglish(`Good! Next, ${nextSolfege}${nextFingerEn}.`);
           }
         }
       }

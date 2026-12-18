@@ -28,12 +28,12 @@ from app.teacher_v1.policy import ActiveGuidedAttempt, evaluate_hesitation, proc
 from app.teacher_v1.voice import parse_english_voice_command
 
 _ENGLISH_UNIT_LABELS: dict[str, str] = {
-    "step_single_note": "the first four notes: middle C, D, E, and G",
+    "step_single_note": "the first four notes: middle Do, Re, Mi, and Sol",
     "step_short_seq": "the four-note opening motif",
     "step_phrase_1": "the first phrase of Mary Had a Little Lamb",
-    "step_phrase_2": "the second phrase with G",
-    "step_phrase_3": "the third phrase with four steady E notes",
-    "step_phrase_4": "the closing phrase back to middle C",
+    "step_phrase_2": "the second phrase with Sol",
+    "step_phrase_3": "the third phrase with four steady Mi notes",
+    "step_phrase_4": "the closing phrase back to middle Do",
     "step_full_no_tempo": "the complete melody at your own pace",
     "step_full_rhythm": "the complete melody with a steady beat",
 }
@@ -842,11 +842,8 @@ class TeacherOrchestrator:
         if outcome.completed_attempt:
             return self._on_guided_attempt_complete(session, attempt)
 
-        # Case 4: Mid-phrase correct (silent) or corrective cue
-        # When playing the full melody, stay completely quiet after recovery so nothing interrupts musical flow!
-        cur_unit_id = session.unit_ids[min(session.unit_index, len(session.unit_ids) - 1)]
-        is_full_melody_unit = cur_unit_id in {"step_full_no_tempo", "step_full_rhythm"} or cur_unit_id.endswith(":full")
-        if outcome.utterance_intent is None or (is_full_melody_unit and outcome.action == "advance_after_recovery"):
+        # Case 4: Mid-phrase correct (silent) or corrective / post-recovery continuation cue
+        if outcome.utterance_intent is None:
             decision = Decision(
                 action=outcome.action,
                 target_segment=session.active_segment,

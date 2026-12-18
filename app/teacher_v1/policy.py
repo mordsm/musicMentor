@@ -196,13 +196,17 @@ def process_guided_note(
             completed_attempt=True,
         )
 
-    # §6: Prefer silence during fluent streaks of 4+ notes; confirm recovery briefly after an error
+    # §6: Prefer silence during fluent playing; after fixing an error, immediately cue the next note to continue smoothly
     if had_error_here:
+        next_note = attempt.current_pair[1] if attempt.current_pair is not None else None
         return PolicyOutcome(
             action="advance_after_recovery",
             reason_code="recovered_from_error",
             utterance_intent="recovery",
-            utterance_ctx={},
+            utterance_ctx={
+                "next_pitch": next_note.pitch if next_note is not None else None,
+                "next_finger": next_note.fingering if (next_note is not None and attempt.hint_level.exposes_fingering) else None,
+            },
         )
 
     return PolicyOutcome(

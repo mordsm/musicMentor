@@ -7,18 +7,31 @@ from typing import Sequence
 
 from app.content.schema import NoteContentEvent
 
-_LETTER_NAMES = ("C", "C sharp", "D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A", "A sharp", "B")
+_SOLFEGE_NAMES = (
+    "Do",
+    "Do sharp",
+    "Re",
+    "Re sharp",
+    "Mi",
+    "Fa",
+    "Fa sharp",
+    "Sol",
+    "Sol sharp",
+    "La",
+    "La sharp",
+    "Si",
+)
 
 
 def friendly_pitch_name(pitch: int, *, include_middle_c: bool = True) -> str:
-    """Natural spoken pitch name ('middle C', 'D', 'E', 'high C') without assuming C4 jargon (§4)."""
+    """Natural spoken Solfege pitch name ('middle Do', 'Re', 'Mi', 'Sol', 'high Do') (§4)."""
     if not 0 <= pitch <= 127:
         return f"MIDI note {pitch}"
     if include_middle_c and pitch == 60:
-        return "middle C"
+        return "middle Do"
     if pitch == 72:
-        return "high C"
-    return _LETTER_NAMES[pitch % 12]
+        return "high Do"
+    return _SOLFEGE_NAMES[pitch % 12]
 
 
 def describe_melodic_contour(notes: Sequence[NoteContentEvent]) -> str:
@@ -175,18 +188,18 @@ class DialogueGenerator:
             direction = "to the left" if int(ctx["played_pitch"]) > int(ctx["expected_pitch"]) else "to the right"
             depth = str(ctx.get("depth") or "balanced")
             if depth == "concise":
-                return self._pick([f"{played} — try {expected} {direction}.", f"Try {expected}, {direction}."])
+                return self._pick([f"{played} — {expected} {direction}, go on.", f"Play {expected} {direction}, go on."])
             if depth == "detailed":
                 return self._pick(
                     [
-                        f"That key was {played}. Move calmly {direction} to find {expected}, and try again.",
-                        f"You landed on {played}. Look {direction} for {expected} and take your time.",
+                        f"That key was {played}. Move calmly {direction} to {expected}, and keep playing from there.",
+                        f"You landed on {played}. Find {expected} {direction} and continue smoothly.",
                     ]
                 )
             return self._pick(
                 [
-                    f"That was {played}. Try {expected}, just {direction}.",
-                    f"You played {played}. Move {direction} to {expected}.",
+                    f"That was {played}. Play {expected} {direction}, then keep going.",
+                    f"You played {played}. Move {direction} to {expected} and continue.",
                 ]
             )
 
@@ -196,8 +209,8 @@ class DialogueGenerator:
             finger_part = f" using finger {finger}" if finger and ctx.get("allow_finger", True) else ""
             return self._pick(
                 [
-                    f"Look at the highlighted key on screen. Play {expected}{finger_part}.",
-                    f"I've highlighted {expected} for you. Try playing it{finger_part}.",
+                    f"Look at the highlighted key on screen. Play {expected}{finger_part}, then keep going.",
+                    f"I've highlighted {expected} for you. Play it{finger_part} and continue.",
                 ]
             )
 
@@ -211,6 +224,16 @@ class DialogueGenerator:
             )
 
         if intent == "recovery":
+            next_pitch = ctx.get("next_pitch")
+            if isinstance(next_pitch, int):
+                next_word = friendly_pitch_name(next_pitch)
+                return self._pick(
+                    [
+                        f"Good — next is {next_word}, keep going.",
+                        f"That's it — continue with {next_word}.",
+                        f"Nice — now {next_word}, keep playing.",
+                    ]
+                )
             return self._pick(
                 [
                     "Good, keep going.",
@@ -340,7 +363,7 @@ class DialogueGenerator:
             return str(ctx.get("clarification_text") or "Could you say that command one more time?")
 
         if intent == "rhythm_pulse_intro":
-            return "Before the full melody in tempo, let's feel the steady beat. Tap middle C four times at a comfortable slow pace."
+            return "Before the full melody in tempo, let's feel the steady beat. Tap middle Do four times at a comfortable slow pace."
 
         if intent == "rhythm_pulse_complete":
             if ctx.get("pulse_steady"):
