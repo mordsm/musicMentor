@@ -213,9 +213,9 @@ class DialogueGenerator:
         if intent == "recovery":
             return self._pick(
                 [
-                    "That's it. You played that transition cleanly.",
-                    "There it is. Keep going.",
-                    "Nice recovery.",
+                    "Good, keep going.",
+                    "That's it, continue.",
+                    "Nice—keep playing.",
                 ]
             )
 

@@ -81,6 +81,7 @@ class LessonSession:
     pace: SessionPaceTracker = field(default_factory=SessionPaceTracker)
     target_session_minutes: int = 12
     pending_auto_action: str | None = None  # Auto-advance lead by Emma after REVIEW speech finishes
+    resume_cursor_after_demo: int | None = None  # Resume right at the stopped note + all following notes!
 
 
 class TeacherOrchestrator:
@@ -413,7 +414,20 @@ class TeacherOrchestrator:
             speech = dlg.render("demonstrate", contour=contour, depth=depth)
             intent = "demonstrate"
 
-        demo_indices = tuple(ev_idx for ev_idx, _ in indexed_notes)
+        demo_slice = indexed_notes
+        if (
+            reason_code in {"learner_requested_repeat", "learner_requested_slower"}
+            and session.active_attempt is not None
+            and not session.active_attempt.completed
+            and session.active_attempt.cursor > 0
+            and session.active_attempt.errors_at_current_pos > 0
+        ):
+            session.resume_cursor_after_demo = session.active_attempt.cursor
+            demo_slice = indexed_notes[session.active_attempt.cursor :]
+        else:
+            session.resume_cursor_after_demo = None
+
+        demo_indices = tuple(ev_idx for ev_idx, _ in demo_slice)
         decision = Decision(
             action="explain_then_demonstrate",
             target_segment=session.active_segment,
@@ -448,11 +462,20 @@ class TeacherOrchestrator:
             hint_level=session.hint_level,
             is_targeted=is_targeted,
         )
+        if (
+            not is_targeted
+            and session.resume_cursor_after_demo is not None
+            and 0 < session.resume_cursor_after_demo < len(indexed_notes)
+        ):
+            attempt.cursor = session.resume_cursor_after_demo
+            attempt.metrics.completed_count = session.resume_cursor_after_demo
+            attempt.metrics.first_pass_correct_count = session.resume_cursor_after_demo
+        session.resume_cursor_after_demo = None
         session.active_attempt = attempt
         session.last_activity_s = float(self._clock())
         session.pace.reset_attempt_clock()
 
-        first_note = indexed_notes[0][1] if indexed_notes else None
+        first_note = indexed_notes[attempt.cursor][1] if attempt.cursor < len(indexed_notes) else None
         depth = session.pace.select_communication_depth()
         handoff_text = dlg.render(
             "handoff",

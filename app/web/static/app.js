@@ -1097,8 +1097,8 @@
     const firstBarLogicalW = visibleBars.length === 1 ? 340 : visibleBars.length === 2 ? 270 : 230;
     const regularBarLogicalW = visibleBars.length === 2 ? 240 : 196;
     const rowLogicalW = firstBarLogicalW + (barsPerRow - 1) * regularBarLogicalW + padX * 2;
-    const rowLogicalH = rowCount === 1 ? 120 : 114;
-    const totalLogicalH = rowCount * rowLogicalH + 14;
+    const rowLogicalH = rowCount === 1 ? 124 : 118;
+    const totalLogicalH = rowCount * rowLogicalH + 22;
 
     const svgWidth = Math.round(rowLogicalW * totalScale);
     const svgHeight = Math.round(totalLogicalH * totalScale);
@@ -1140,14 +1140,14 @@
       const row = Math.floor(localIdx / barsPerRow);
       const col = localIdx % barsPerRow;
       const x = padX + (col === 0 ? 0 : firstBarLogicalW + (col - 1) * regularBarLogicalW);
-      const y = 18 + row * rowLogicalH;
+      const y = 24 + row * rowLogicalH;
       const width = col === 0 ? firstBarLogicalW : regularBarLogicalW;
 
       const inScope =
         !scope ||
         (bar.start_beat >= scope.start_beat - 1e-6 && bar.end_beat <= scope.end_beat + 1e-6);
 
-      // Clickable bar surface (direct phrase selection by clicking on bars!)
+      // Clickable bar surface (NO outer border stroke — prevents confusion with the 5 staff lines!)
       const barHit = document.createElementNS(svgNS, "rect");
       barHit.setAttribute("x", String(x - 2));
       barHit.setAttribute("y", String(y - 6));
@@ -1155,9 +1155,8 @@
       barHit.setAttribute("height", "104");
       barHit.setAttribute("rx", "8");
       const showBox = scope && scope.id !== "__full__" && inScope;
-      barHit.setAttribute("fill", showBox ? (isDarkNotation ? "rgba(37, 99, 235, 0.08)" : "#eef5ff") : "transparent");
-      barHit.setAttribute("stroke", showBox ? (isDarkNotation ? "rgba(59, 130, 246, 0.45)" : "#bfdbfe") : "none");
-      barHit.setAttribute("stroke-width", "1.2");
+      barHit.setAttribute("fill", showBox ? (isDarkNotation ? "rgba(37, 99, 235, 0.06)" : "rgba(59, 130, 246, 0.06)") : "transparent");
+      barHit.setAttribute("stroke", "none");
       if (hasMultiplePhrases) {
         barHit.setAttribute("class", "staff-bar-clickable");
         barHit.setAttribute("role", "button");
@@ -1195,6 +1194,25 @@
       barNum.textContent = `תיבה ${barIdx + 1}`;
       overlayGroup.appendChild(barNum);
 
+      // Track already-completed event indices so played notes turn emerald green (clear progress vs stopped position!)
+      const completedEventSet = new Set();
+      if (!isBlindEvaluationMode() && !state.isPlaying) {
+        const scopeNotesAll = getScopeNotes();
+        let doneCount = 0;
+        if (state.privateLessonActive && state.privateLessonState?.guided_progress) {
+          const gp = state.privateLessonState.guided_progress;
+          if (!gp.is_targeted) {
+            doneCount = Math.max(0, Number(gp.cursor || 0));
+          }
+        } else if (state.mode === "wait_for_note" && state.practiceActive) {
+          doneCount = Math.max(0, Number(state.waitCursor || 0));
+        }
+        for (let ci = 0; ci < Math.min(doneCount, scopeNotesAll.length); ci += 1) {
+          completedEventSet.add(scopeNotesAll[ci].event_index);
+        }
+      }
+      const completedNoteColor = state.highContrast ? "#4ade80" : "#22c55e";
+
       const tickables = bar.events.map((ev) => {
         const staveNote = new VF.StaveNote({
           clef: piece.clef,
@@ -1204,7 +1222,8 @@
         if (ev.kind === "note" && ev.vexflow_accidental) {
           staveNote.addModifier(new VF.Accidental(ev.vexflow_accidental), 0);
         }
-        const color = inScope ? noteInkColor : noteDimColor;
+        const isDone = ev.kind === "note" && completedEventSet.has(ev.event_index);
+        const color = isDone ? completedNoteColor : (inScope ? noteInkColor : noteDimColor);
         staveNote.setStyle({ fillStyle: color, strokeStyle: color });
 
         if (ev.kind === "note" && showFingeringOnStaff && ev.fingering) {
@@ -1274,6 +1293,17 @@
       });
     }
 
+    // Unmistakable "Where we stopped" playhead marker (NO outer horizontal border lines!)
+    const isErrorStopped = Boolean(
+      (!state.privateLessonActive && state.noteConsecutiveWrong > 0) ||
+      (state.privateLessonActive &&
+        ["correct_pitch", "highlight_target"].includes(state.privateLessonState?.decision?.action || ""))
+    );
+    const markerColor = state.highContrast ? "#ffea00" : (isErrorStopped ? "#f59e0b" : "#38bdf8");
+    const markerGlowFill = state.highContrast
+      ? "rgba(255, 234, 0, 0.22)"
+      : (isErrorStopped ? "rgba(245, 158, 11, 0.22)" : "rgba(56, 189, 248, 0.20)");
+
     const activeMarker = document.createElementNS(svgNS, "g");
     activeMarker.setAttribute("id", "active-staff-marker");
     activeMarker.setAttribute("visibility", "hidden");
@@ -1282,19 +1312,38 @@
     colGlow.setAttribute("id", "active-staff-col");
     colGlow.setAttribute("width", "30");
     colGlow.setAttribute("height", "96");
-    colGlow.setAttribute("rx", "7");
-    colGlow.setAttribute("fill", state.highContrast ? "rgba(255, 234, 0, 0.2)" : "rgba(37, 99, 235, 0.22)");
-    colGlow.setAttribute("stroke", activeAccentColor);
-    colGlow.setAttribute("stroke-width", "1.4");
+    colGlow.setAttribute("rx", "8");
+    colGlow.setAttribute("fill", markerGlowFill);
+    colGlow.setAttribute("stroke", "none");
+
+    const playheadLine = document.createElementNS(svgNS, "line");
+    playheadLine.setAttribute("id", "active-staff-line");
+    playheadLine.setAttribute("stroke", markerColor);
+    playheadLine.setAttribute("stroke-width", "2.2");
+    playheadLine.setAttribute("stroke-dasharray", "3 3");
+    playheadLine.setAttribute("opacity", "0.85");
+
+    const pointerArrow = document.createElementNS(svgNS, "polygon");
+    pointerArrow.setAttribute("id", "active-staff-arrow");
+    pointerArrow.setAttribute("fill", markerColor);
+
+    const pointerBadge = document.createElementNS(svgNS, "text");
+    pointerBadge.setAttribute("id", "active-staff-badge");
+    pointerBadge.setAttribute("font-size", "9.5");
+    pointerBadge.setAttribute("font-weight", "800");
+    pointerBadge.setAttribute("text-anchor", "middle");
+    pointerBadge.setAttribute("fill", markerColor);
+    pointerBadge.setAttribute("stroke", "none");
+    pointerBadge.textContent = isErrorStopped ? "עצרנו כאן" : "כאן";
 
     const halo = document.createElementNS(svgNS, "circle");
     halo.setAttribute("id", "active-staff-halo");
-    halo.setAttribute("r", "11");
-    halo.setAttribute("fill", state.highContrast ? "rgba(255, 234, 0, 0.35)" : "rgba(59, 130, 246, 0.35)");
-    halo.setAttribute("stroke", activeAccentColor);
-    halo.setAttribute("stroke-width", "2.5");
+    halo.setAttribute("r", "12");
+    halo.setAttribute("fill", markerGlowFill);
+    halo.setAttribute("stroke", markerColor);
+    halo.setAttribute("stroke-width", "2.6");
 
-    activeMarker.append(colGlow, halo);
+    activeMarker.append(colGlow, playheadLine, pointerArrow, pointerBadge, halo);
     underlayGroup.appendChild(activeMarker);
     if (svgEl) svgEl.appendChild(overlayGroup);
     if (state.activeEventIndex !== null) updateStaffMarker(state.activeEventIndex);
@@ -1304,6 +1353,9 @@
     state.activeEventIndex = eventIndex;
     const marker = document.getElementById("active-staff-marker");
     const colGlow = document.getElementById("active-staff-col");
+    const playheadLine = document.getElementById("active-staff-line");
+    const pointerArrow = document.getElementById("active-staff-arrow");
+    const pointerBadge = document.getElementById("active-staff-badge");
     const halo = document.getElementById("active-staff-halo");
     if (!marker || !halo) return;
     const info = state.noteVisualMap.get(eventIndex);
@@ -1314,6 +1366,21 @@
     if (colGlow) {
       colGlow.setAttribute("x", String(info.x - 15));
       colGlow.setAttribute("y", String(info.barTopY - 2));
+    }
+    if (playheadLine) {
+      playheadLine.setAttribute("x1", String(info.x));
+      playheadLine.setAttribute("x2", String(info.x));
+      playheadLine.setAttribute("y1", String(info.barTopY - 2));
+      playheadLine.setAttribute("y2", String(info.barTopY + 92));
+    }
+    if (pointerArrow) {
+      const ax = info.x;
+      const ay = info.barTopY + 3;
+      pointerArrow.setAttribute("points", `${ax - 6},${ay - 8} ${ax + 6},${ay - 8} ${ax},${ay}`);
+    }
+    if (pointerBadge) {
+      pointerBadge.setAttribute("x", String(info.x));
+      pointerBadge.setAttribute("y", String(info.barTopY - 9));
     }
     halo.setAttribute("cx", String(info.x));
     halo.setAttribute("cy", String(info.y));
@@ -2031,24 +2098,30 @@
     }
   }
 
-  async function sendPrivateLessonEvent(eventPayload) {
-    if (!state.privateLessonActive && eventPayload.event_type !== "reconnect") return;
-    try {
-      const resp = await fetch("/api/teacher/event", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          profile_id: state.activeProfileId,
-          ...eventPayload,
-        }),
+  let plEventQueue = Promise.resolve();
+
+  function sendPrivateLessonEvent(eventPayload) {
+    if (!state.privateLessonActive && eventPayload.event_type !== "reconnect") return Promise.resolve();
+    plEventQueue = plEventQueue
+      .then(async () => {
+        if (!state.privateLessonActive && eventPayload.event_type !== "reconnect") return;
+        const resp = await fetch("/api/teacher/event", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            profile_id: state.activeProfileId,
+            ...eventPayload,
+          }),
+        });
+        const data = await resp.json();
+        if (resp.ok && data.teacher && !data.teacher.ignored) {
+          applyPrivateLessonState(data.teacher);
+        }
+      })
+      .catch(() => {
+        // Ignore transient local error
       });
-      const data = await resp.json();
-      if (resp.ok && data.teacher && !data.teacher.ignored) {
-        applyPrivateLessonState(data.teacher);
-      }
-    } catch (_err) {
-      // Ignore transient local error
-    }
+    return plEventQueue;
   }
 
   async function exitPrivateLessonSilently() {
@@ -2442,13 +2515,16 @@
         action: "לחץ על הקליד המסומן.",
       });
     } else if (hintType === "replay_note_or_phrase" && targetNote) {
-      await ensureAudioContext();
-      scheduleOrganNote(audioCtx, targetNote.pitch, audioCtx.currentTime + 0.02, 0.55, 0.28);
+      const remainingIndices = scopeNotes.slice(state.mode === "wait_for_note" ? state.waitCursor : 0).map((n) => n.event_index);
       setFeedback({
         tone: "warning",
-        headline: `רמז (+1): הושמע התו המבוקש.${convertedNote}`,
-        action: "הקשב לגובה הצליל ונגן אותו.",
+        headline: `רמז (+1): מושמע מהתו הנוכחי (${targetNote.hebrew_name_with_octave}) והתווים שאחריו.${convertedNote}`,
+        action: "הקשב ונגן את התו הזה ואת כל התווים הבאים אחריו.",
       });
+      await startDemo(0.75, { isHint: true, eventIndices: remainingIndices });
+      if (state.mode === "wait_for_note" && state.practiceActive) {
+        updateStaffMarker(targetNote.event_index);
+      }
     } else if (hintType === "extra_full_demo") {
       setFeedback({
         tone: "warning",
@@ -2587,14 +2663,17 @@
         const fingerEn = expected.fingering ? `, finger ${expected.fingering}` : "";
 
         // Progressive Teacher Feedback (Section 5):
-        // 1st wrong -> show note & direction; 2nd wrong -> highlight target key; 3rd+ wrong -> play target pitch + coach
+        // 1st wrong -> show note & direction + amber stop marker; 2nd wrong -> highlight target key;
+        // 3rd+ wrong -> demonstrate THIS note AND all following notes so learner continues smoothly from here!
+        renderStaff();
+        updateStaffMarker(expected.event_index);
         if (state.noteConsecutiveWrong === 1) {
           setFeedback({
             tone: "error",
-            headline: `ניגנת ${playedHe} במקום ${expected.hebrew_name_with_octave}.`,
+            headline: `ניגנת ${playedHe} במקום ${expected.hebrew_name_with_octave} (עצרנו כאן).`,
             expected: expected.hebrew_name_with_octave,
             played: playedHe,
-            action: `זוז ${dirHe} אל ${expected.hebrew_name_with_octave}.`,
+            action: `זוז ${dirHe} אל ${expected.hebrew_name_with_octave} והמשך משם.`,
           });
           speakCoachEnglish(`That was ${playedEn}. Move ${dirEn} to ${expected.spelling}${fingerEn}.`);
         } else if (state.noteConsecutiveWrong === 2) {
@@ -2605,23 +2684,26 @@
             headline: `טעות שנייה ברצף — הקליד הנכון (${expected.hebrew_name_with_octave}) הודגש בירוק.`,
             expected: expected.hebrew_name_with_octave,
             played: playedHe,
-            action: `לחץ על הקליד המסומן ב־★ (${expected.spelling}).`,
+            action: `לחץ על הקליד המסומן ב־★ (${expected.spelling}) והמשך לנגן את שאר המקטע.`,
           });
           speakCoachEnglish(`Look at the highlighted green key. Press ${expected.spelling}${fingerEn}.`);
         } else {
           state.hintKeyPitch = expected.pitch;
           highlightKeyboardPitch(ev.pitch, expected.pitch);
-          ensureAudioContext().then(() => {
-            scheduleOrganNote(audioCtx, expected.pitch, audioCtx.currentTime + 0.04, 0.45, 0.25);
-          });
+          const remainingIndices = scopeNotes.slice(state.waitCursor).map((n) => n.event_index);
           setFeedback({
             tone: "warning",
-            headline: `הקשב לצליל של ${expected.hebrew_name_with_octave} ונסה לנגן אותו עכשיו.`,
+            headline: `מדגים מהתו שעצרנו בו (${expected.hebrew_name_with_octave}) והתווים שאחריו.`,
             expected: expected.hebrew_name_with_octave,
             played: playedHe,
-            action: `התו המבוקש הוא ${expected.spelling} (מסומן בירוק).`,
+            action: `הקשב ונגן את ${expected.spelling} ואת כל התווים הבאים אחריו.`,
           });
-          speakCoachEnglish(`Listen to that pitch, then play ${expected.spelling}${fingerEn}.`, { delayMs: 540 });
+          startDemo(0.75, { isHint: true, eventIndices: remainingIndices }).then(() => {
+            if (state.mode === "wait_for_note" && state.practiceActive) {
+              renderStaff();
+              updateStaffMarker(expected.event_index);
+            }
+          });
         }
         return;
       }
@@ -2637,6 +2719,7 @@
         finishPracticeAttempt();
       } else {
         const nextNote = scopeNotes[state.waitCursor];
+        renderStaff();
         updateStaffMarker(nextNote.event_index);
         els.playbackStateText.textContent = `המתנה לתו ${state.waitCursor + 1} מתוך ${scopeNotes.length}`;
         updateTeacherPrompt();

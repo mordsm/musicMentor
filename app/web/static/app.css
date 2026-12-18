@@ -928,10 +928,10 @@ body {
   max-width: 100%;
   overflow-x: auto;
   overflow-y: auto;
-  background: var(--surface-deep);
-  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.35);
+  border: none;
   border-radius: 10px;
-  padding: 4px 10px;
+  padding: 6px 10px;
   display: flex;
   align-items: center;
   justify-content: center;
