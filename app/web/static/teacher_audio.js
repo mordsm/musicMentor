@@ -37,6 +37,8 @@
       this._sessionId = null;
       this._watchdogTimer = null;
       this._captionTimer = null;
+      this._speakStartTimer = null;
+      this._currentUtterance = null;
       this._pendingSpeakCancel = null;
       this._isSpeaking = false;
       this._isDemonstrating = false;
@@ -62,6 +64,10 @@
       if (this._captionTimer !== null) {
         window.clearTimeout(this._captionTimer);
         this._captionTimer = null;
+      }
+      if (this._speakStartTimer !== null) {
+        window.clearTimeout(this._speakStartTimer);
+        this._speakStartTimer = null;
       }
     }
 
@@ -118,6 +124,7 @@
           if (settled) return;
           settled = true;
           this._pendingSpeakCancel = null;
+          this._currentUtterance = null;
           this._clearTimers();
           this._isSpeaking = false;
           resolve({ completed: reason !== "cancelled" && token === this._activeToken, reason });
@@ -135,8 +142,14 @@
         }
 
         try {
-          window.speechSynthesis.cancel();
+          const synth = window.speechSynthesis;
+          const hadActiveSpeech = Boolean(synth.speaking || synth.pending);
+          if (hadActiveSpeech) {
+            synth.cancel();
+          }
           const utt = this._createUtterance(text);
+          // Hold strong JS reference so Chromium GC never silently kills utterance mid-speech!
+          this._currentUtterance = utt;
           utt.onend = () => finish("onend");
           utt.onerror = () => finish("onerror");
           this._isSpeaking = true;
@@ -145,14 +158,30 @@
           const watchdogMs = Math.min(this._maxWatchdogMs, Math.max(this._minWatchdogMs, text.length * 95 + 1800));
           this._watchdogTimer = window.setTimeout(() => {
             try {
-              window.speechSynthesis.cancel();
+              synth.cancel();
             } catch (_err) {
               // Ignore
             }
             finish("watchdog_timeout");
           }, watchdogMs);
 
-          window.speechSynthesis.speak(utt);
+          const startSpeaking = () => {
+            this._speakStartTimer = null;
+            if (settled || token !== this._activeToken) return;
+            try {
+              if (typeof synth.resume === "function") synth.resume();
+              synth.speak(utt);
+            } catch (_err) {
+              finish("speech_exception");
+            }
+          };
+
+          // Avoid Chrome/Edge Windows bug where synchronous cancel()+speak() silently drops speech
+          if (hadActiveSpeech) {
+            this._speakStartTimer = window.setTimeout(startSpeaking, 45);
+          } else {
+            startSpeaking();
+          }
         } catch (_err) {
           finish("speech_exception");
         }

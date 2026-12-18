@@ -854,14 +854,14 @@ body {
 }
 
 .teacher-prompt-main {
-  font-size: 1.22rem;
+  font-size: 1.48rem;
   font-weight: 900;
   color: var(--text);
   letter-spacing: -0.01em;
 }
 
 .teacher-prompt-sub {
-  font-size: 0.88rem;
+  font-size: 1.14rem;
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -952,18 +952,19 @@ body {
   cursor: pointer;
 }
 
-/* Subtle Centered Inline Feedback Line (matching mockup!) */
+/* Subtle Centered Inline Feedback Line (enlarged 2 levels for crisp Hebrew legibility) */
 .feedback-inline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 4px 10px;
+  gap: 6px 12px;
   text-align: center;
-  min-height: 26px;
-  padding: 3px 10px;
+  min-height: 32px;
+  padding: 5px 12px;
   border-radius: 8px;
-  font-size: 0.9rem;
+  font-size: 1.24rem;
+  line-height: 1.35;
   color: var(--text-muted);
 }
 
@@ -982,19 +983,21 @@ body {
 }
 
 .feedback-headline-inline {
-  font-weight: 700;
+  font-size: 1.3rem;
+  font-weight: 800;
 }
 
 .feedback-action-inline {
-  opacity: 0.9;
+  font-size: 1.12rem;
+  opacity: 0.94;
   font-weight: 600;
 }
 
 .feedback-pair-inline {
   display: inline-flex;
-  gap: 6px;
-  font-size: 0.85rem;
-  padding: 1px 8px;
+  gap: 8px;
+  font-size: 1.05rem;
+  padding: 2px 10px;
   border-radius: 999px;
   background: var(--surface-elevated);
   color: var(--text);
@@ -1982,12 +1985,12 @@ body[data-explain-mode="true"] [data-explain-highlight="true"] {
   font-weight: 600;
 }
 
+.staff-marker-mode-bar,
 .keyboard-mode-bar {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  margin-bottom: 4px;
+  gap: 6px;
 }
 
 .keyboard-mode-label {

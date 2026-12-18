@@ -843,7 +843,10 @@ class TeacherOrchestrator:
             return self._on_guided_attempt_complete(session, attempt)
 
         # Case 4: Mid-phrase correct (silent) or corrective cue
-        if outcome.utterance_intent is None:
+        # When playing the full melody, stay completely quiet after recovery so nothing interrupts musical flow!
+        cur_unit_id = session.unit_ids[min(session.unit_index, len(session.unit_ids) - 1)]
+        is_full_melody_unit = cur_unit_id in {"step_full_no_tempo", "step_full_rhythm"} or cur_unit_id.endswith(":full")
+        if outcome.utterance_intent is None or (is_full_melody_unit and outcome.action == "advance_after_recovery"):
             decision = Decision(
                 action=outcome.action,
                 target_segment=session.active_segment,
