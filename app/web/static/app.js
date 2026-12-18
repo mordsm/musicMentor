@@ -596,6 +596,7 @@
   }
 
   let activeCoachUtterance = null;
+  let lastCoachCancelTs = 0;
 
   function speakCoachEnglish(text, { delayMs = 0 } = {}) {
     if (!state.coachVoiceEnabled || state.isPlaying || isBlindEvaluationMode() || state.explainMode) return;
@@ -611,7 +612,9 @@
         const needsCancel = Boolean(synth.speaking || synth.pending);
         if (needsCancel) {
           synth.cancel();
+          lastCoachCancelTs = Date.now();
         }
+        const recentlyCancelled = (Date.now() - lastCoachCancelTs) < 90;
         const dispatch = () => {
           if (!state.coachVoiceEnabled || state.isPlaying || isBlindEvaluationMode() || state.explainMode) return;
           try {
@@ -625,8 +628,8 @@
             // Ignore TTS errors cleanly
           }
         };
-        if (needsCancel) {
-          coachSpeakTimer = window.setTimeout(dispatch, 45);
+        if (needsCancel || recentlyCancelled) {
+          coachSpeakTimer = window.setTimeout(dispatch, 65);
         } else {
           dispatch();
         }

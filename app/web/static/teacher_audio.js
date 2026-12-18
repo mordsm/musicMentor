@@ -38,6 +38,7 @@
       this._watchdogTimer = null;
       this._captionTimer = null;
       this._speakStartTimer = null;
+      this._lastCancelTs = 0;
       this._currentUtterance = null;
       this._pendingSpeakCancel = null;
       this._isSpeaking = false;
@@ -96,6 +97,7 @@
       if ("speechSynthesis" in window) {
         try {
           window.speechSynthesis.cancel();
+          this._lastCancelTs = Date.now();
         } catch (_err) {
           // Ignore
         }
@@ -146,7 +148,9 @@
           const hadActiveSpeech = Boolean(synth.speaking || synth.pending);
           if (hadActiveSpeech) {
             synth.cancel();
+            this._lastCancelTs = Date.now();
           }
+          const recentlyCancelled = (Date.now() - this._lastCancelTs) < 90;
           const utt = this._createUtterance(text);
           // Hold strong JS reference so Chromium GC never silently kills utterance mid-speech!
           this._currentUtterance = utt;
@@ -159,6 +163,7 @@
           this._watchdogTimer = window.setTimeout(() => {
             try {
               synth.cancel();
+              this._lastCancelTs = Date.now();
             } catch (_err) {
               // Ignore
             }
@@ -176,9 +181,11 @@
             }
           };
 
-          // Avoid Chrome/Edge Windows bug where synchronous cancel()+speak() silently drops speech
-          if (hadActiveSpeech) {
-            this._speakStartTimer = window.setTimeout(startSpeaking, 45);
+          // Always defer briefly after ANY cancel() (including cancelAll right before speak!)
+          // so Chrome/Edge Windows never silently drops post-recovery speech!
+          if (hadActiveSpeech || recentlyCancelled) {
+            const deferMs = Math.min(65, Math.max(15, Math.floor(this._minWatchdogMs / 4)));
+            this._speakStartTimer = window.setTimeout(startSpeaking, deferMs);
           } else {
             startSpeaking();
           }
