@@ -2064,7 +2064,7 @@
         els.pieceCatalogSelect.value = seg.piece_id;
       }
       if (els.lessonStepsBar) {
-        els.lessonStepsBar.hidden = seg.piece_id === "ode_to_joy_c_major_rh";
+        els.lessonStepsBar.hidden = seg.piece_id !== "mary_had_a_little_lamb_c_major_rh";
       }
       if (needPieceLoad) {
         loadPieceIntoView(pieceObj, seg.phrase_id);
@@ -2188,7 +2188,11 @@
                     : "הייתה טעות במקטע — Emma חוזרת איתך על אותו המקטע עד לביצוע נקי.")
                 : "Emma מתחילה מיד סבב חיזוק עם פחות רמזים…")
             : String(pl.pending_auto_action || "").startsWith("next_piece:")
-              ? "כל הכבוד! Emma מעבירה אותך אוטומטית ליצירה הבאה (אודה לשמחה)…"
+              ? (() => {
+                  const npId = String(pl.pending_auto_action).split(":", 2)[1];
+                  const npTitle = state.piecesMap[npId]?.title_he || npId;
+                  return `כל הכבוד! Emma מעבירה אותך אוטומטית ליצירה הבאה (${npTitle})…`;
+                })()
               : "אפשר לבחור מבחן עצמאי, חזרה מודרכת, או המשך למשפט הבא.";
       setFeedback({
         tone: hadMistakes ? "warning" : "success",

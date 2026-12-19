@@ -81,7 +81,11 @@ def test_http_catalog_and_teacher_memory_ui_elements_served(tmp_path: Path) -> N
             cat_ids = [c["id"] for c in data["lesson"]["catalog"]]
             assert cat_ids[0] == "mary_had_a_little_lamb_c_major_rh"
             assert "ode_to_joy_c_major_rh" in cat_ids
+            assert "yonatan_hakatan_c_major_rh" in cat_ids
+            assert "twinkle_twinkle_c_major_rh" in cat_ids
             assert "ode_to_joy_c_major_rh" in data["lesson"]["pieces"]
+            assert "yonatan_hakatan_c_major_rh" in data["lesson"]["pieces"]
+            assert "twinkle_twinkle_c_major_rh" in data["lesson"]["pieces"]
 
             conn.request("GET", "/")
             resp2 = conn.getresponse()
@@ -96,3 +100,40 @@ def test_http_catalog_and_teacher_memory_ui_elements_served(tmp_path: Path) -> N
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_yonatan_hakatan_and_twinkle_twinkle_validate_and_progress_in_private_lesson(tmp_path: Path) -> None:
+    pieces_list = list_content_pieces()
+    pieces = {p.id: p for p in pieces_list}
+    assert "yonatan_hakatan_c_major_rh" in pieces
+    assert "twinkle_twinkle_c_major_rh" in pieces
+
+    yonatan = pieces["yonatan_hakatan_c_major_rh"]
+    assert yonatan.bar_count == 8
+    assert yonatan.total_beats == 32.0
+    assert len(yonatan.phrases) == 4
+    assert len(yonatan.note_events) == 24
+
+    twinkle = pieces["twinkle_twinkle_c_major_rh"]
+    assert twinkle.bar_count == 12
+    assert twinkle.total_beats == 48.0
+    assert len(twinkle.phrases) == 6
+    assert len(twinkle.note_events) == 42
+    # Extends gently up to A4 (La, MIDI 69)
+    assert any(n.pitch == 69 and n.spelling == "A4" for n in twinkle.note_events)
+
+    store = ProfileStoreV1(tmp_path / "new_pieces.sqlite3")
+    orch = TeacherOrchestrator(pieces_by_id=pieces, profile_store=store)
+    s = orch.start_lesson("learner_1", piece_id="yonatan_hakatan_c_major_rh", start_step_id="yonatan_hakatan_c_major_rh:full")
+    assert "Yonatan HaKatan" in s["active_segment"]["label"]
+    s = orch.handle_event("learner_1", {"event_type": "speech_complete", "generation_token": s["generation_token"]})
+    s = orch.handle_event("learner_1", {"event_type": "demo_complete", "generation_token": s["generation_token"]})
+    for note in yonatan.note_events:
+        s = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": note.pitch})
+    assert s["state"] == LessonState.REVIEW.value
+    assert s["pending_auto_action"] == "next_piece:twinkle_twinkle_c_major_rh"
+
+    nxt = orch.handle_event("learner_1", {"event_type": "speech_complete", "generation_token": s["generation_token"]})
+    assert nxt["current_unit_id"] == "twinkle_twinkle_c_major_rh:p1"
+    assert "Twinkle Twinkle Little Star" in nxt["active_segment"]["label"]
+

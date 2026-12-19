@@ -38,6 +38,20 @@ _ENGLISH_UNIT_LABELS: dict[str, str] = {
     "step_full_rhythm": "the complete melody with a steady beat",
 }
 
+_PIECE_ENGLISH_TITLES: dict[str, str] = {
+    "mary_had_a_little_lamb_c_major_rh": "Mary Had a Little Lamb",
+    "ode_to_joy_c_major_rh": "Ode to Joy",
+    "yonatan_hakatan_c_major_rh": "Yonatan HaKatan",
+    "twinkle_twinkle_c_major_rh": "Twinkle Twinkle Little Star",
+}
+
+_PIECE_PROGRESSION: tuple[str, ...] = (
+    "mary_had_a_little_lamb_c_major_rh",
+    "ode_to_joy_c_major_rh",
+    "yonatan_hakatan_c_major_rh",
+    "twinkle_twinkle_c_major_rh",
+)
+
 
 @dataclass
 class LessonSession:
@@ -131,13 +145,13 @@ class TeacherOrchestrator:
             indexed_notes, _, _ = slice_segment_notes(piece, seg)
             return piece, seg, indexed_notes
 
-        # Dynamic PieceV1 phrase/full unit IDs (e.g. "ode_to_joy_c_major_rh:p1" or "ode_to_joy_c_major_rh:full")
+        # Dynamic PieceV1 phrase/full unit IDs (e.g. "ode_to_joy_c_major_rh:p1" or "yonatan_hakatan_c_major_rh:full")
         if ":" in step_id:
             p_id, part = step_id.split(":", 1)
             if p_id in self.pieces_by_id:
                 piece = self.pieces_by_id[p_id]
                 phrase_id = None if part == "full" else part
-                en_title = "Ode to Joy" if "ode_to_joy" in p_id else piece.id.replace("_", " ")
+                en_title = _PIECE_ENGLISH_TITLES.get(p_id, piece.id.replace("_", " "))
                 if phrase_id is None:
                     label = f"the complete melody of {en_title}"
                 else:
@@ -1014,9 +1028,14 @@ class TeacherOrchestrator:
         )
         has_next = session.unit_index + 1 < len(session.unit_ids)
         next_piece_id: str | None = None
-        if not has_next and session.active_segment and session.active_segment.piece_id != "ode_to_joy_c_major_rh":
-            if "ode_to_joy_c_major_rh" in self.pieces_by_id:
-                next_piece_id = "ode_to_joy_c_major_rh"
+        if not has_next and session.active_segment:
+            cur_pid = session.active_segment.piece_id
+            if cur_pid in _PIECE_PROGRESSION:
+                p_idx = _PIECE_PROGRESSION.index(cur_pid)
+                for cand in _PIECE_PROGRESSION[p_idx + 1 :]:
+                    if cand in self.pieces_by_id:
+                        next_piece_id = cand
+                        break
 
         next_goal_label: str | None = None
         if has_next:
@@ -1024,7 +1043,8 @@ class TeacherOrchestrator:
             _, next_seg, _ = self._step_to_segment(next_uid)
             next_goal_label = next_seg.label
         elif next_piece_id:
-            next_goal_label = "our next piece, Ode to Joy"
+            next_title = _PIECE_ENGLISH_TITLES.get(next_piece_id, next_piece_id.replace("_", " "))
+            next_goal_label = f"our next piece, {next_title}"
 
         had_mistakes = attempt.metrics.wrong_attempts_count > 0
         if offer_natural_stop and not had_mistakes:
