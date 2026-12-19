@@ -148,6 +148,17 @@ def create_mentor_web_handler(
     class MentorWebHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
+        def handle(self) -> None:
+            try:
+                super().handle()
+            except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+                # Normal browser tab close / Ctrl+F5 keep-alive socket close on Windows (WinError 10053/10054)
+                return
+            except OSError as exc:
+                if getattr(exc, "winerror", None) in {10053, 10054}:
+                    return
+                raise
+
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
             path = parsed.path
@@ -760,6 +771,20 @@ def create_mentor_web_handler(
     return MentorWebHandler
 
 
+class _QuietMentorHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer that suppresses harmless browser keep-alive disconnects (WinError 10053/10054)."""
+
+    def handle_error(self, request: object, client_address: object) -> None:
+        import sys
+
+        _, exc, _ = sys.exc_info()
+        if isinstance(exc, (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            return
+        if isinstance(exc, OSError) and getattr(exc, "winerror", None) in {10053, 10054}:
+            return
+        super().handle_error(request, client_address)
+
+
 def create_mentor_web_server(
     *,
     host: str = DEFAULT_HOST,
@@ -770,7 +795,7 @@ def create_mentor_web_server(
 ) -> ThreadingHTTPServer:
     """Create a loopback-bound ThreadingHTTPServer instance."""
     safe_host = validate_loopback_host(host)
-    server = ThreadingHTTPServer(
+    server = _QuietMentorHTTPServer(
         (safe_host, port),
         create_mentor_web_handler(pieces=pieces, midi_bridge=midi_bridge, profile_store=profile_store),
     )
