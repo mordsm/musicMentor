@@ -724,6 +724,8 @@ class TeacherOrchestrator:
         pitch = int(event["pitch"])
         velocity = int(event["velocity"]) if event.get("velocity") is not None else None
         duration_s = float(event["duration_s"]) if event.get("duration_s") is not None else None
+        channel = int(event["channel"]) if event.get("channel") is not None else None
+        note_ts = float(event["host_monotonic_s"]) if event.get("host_monotonic_s") is not None else now
         rel_time = max(0.0, now - session.started_at_s)
         session.last_activity_s = now
 
@@ -738,6 +740,27 @@ class TeacherOrchestrator:
 
         attempt = session.active_attempt
         assert attempt is not None and session.active_segment is not None
+
+        # Ignore spurious hardware key-contact bounce (1ms..120ms) or dual-channel layer echo (<=50ms)
+        # of the note that was JUST matched when the next expected note is a DIFFERENT pitch.
+        if attempt.current_pair is not None and attempt.last_matched_pitch is not None and attempt.last_matched_time_s is not None:
+            _, exp_now = attempt.current_pair
+            if pitch != exp_now.pitch and pitch == attempt.last_matched_pitch:
+                dt_prev = note_ts - attempt.last_matched_time_s
+                is_dual_ch_echo = (
+                    channel is not None
+                    and attempt.last_matched_channel is not None
+                    and channel != attempt.last_matched_channel
+                    and 0.0 <= dt_prev <= 0.05
+                )
+                is_contact_bounce = 0.0005 <= dt_prev <= 0.12
+                if is_dual_ch_echo or is_contact_bounce:
+                    return self.get_state(
+                        session.profile_id,
+                        ignored=True,
+                        ignore_reason="hardware_bounce_or_layer_echo",
+                    )
+
         piece = self.pieces_by_id[session.active_segment.piece_id]
         phrase_note_count = self._phrase_note_count(piece, session.active_segment.phrase_id)
 
@@ -768,6 +791,10 @@ class TeacherOrchestrator:
         )
         # Update objective in-session pace tracker (never emotion inference!)
         is_correct_note = outcome.action in {"advance_silent", "advance_after_recovery", "complete_attempt"}
+        if is_correct_note:
+            attempt.last_matched_pitch = pitch
+            attempt.last_matched_time_s = note_ts
+            attempt.last_matched_channel = channel
         session.pace.record_note(now, correct=is_correct_note)
         dlg = self._dialogue_for(session.profile_id)
 
@@ -1011,8 +1038,18 @@ class TeacherOrchestrator:
             review_intent = "natural_stop_offer"
             review_reason = "natural_high_note_stop_offered"
         elif had_mistakes:
-            # Repeat the same segment cleanly until played without mistakes before advancing!
+            # Repeat the same segment cleanly until played without mistakes — AND tell learner EXACTLY where!
             session.pending_auto_action = "continue_guided"
+            mistakes = attempt.metrics.mistake_details
+            mistake_summary = ""
+            if len(mistakes) == 1:
+                m0 = mistakes[0]
+                mistake_summary = (
+                    f"note {m0['note_number']}, {m0['expected_name']} (you played {m0['played_name']})"
+                )
+            elif len(mistakes) > 1:
+                parts = [f"note {m['note_number']} ({m['expected_name']})" for m in mistakes[:3]]
+                mistake_summary = " and ".join(parts) if len(parts) == 2 else ", ".join(parts[:-1]) + f", and {parts[-1]}"
             speech = dlg.render(
                 "guided_complete",
                 learner_name=session.learner_name,
@@ -1020,6 +1057,7 @@ class TeacherOrchestrator:
                 next_goal_label=None,
                 first_pass_percent=metrics_dict.get("first_pass_percent"),
                 had_mistakes=True,
+                mistake_summary=mistake_summary,
             )
             review_intent = "guided_complete"
             review_reason = "repeat_segment_until_clean"

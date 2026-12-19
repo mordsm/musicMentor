@@ -7,6 +7,7 @@ from typing import Sequence
 
 from app.content.projections import SegmentRef
 from app.content.schema import NoteContentEvent, PieceV1
+from app.teacher_v1.dialogue import friendly_pitch_name
 from app.teacher_v1.models import GuidedAttemptMetrics, HintLevel, TeacherConfig
 
 
@@ -24,6 +25,9 @@ class ActiveGuidedAttempt:
     fluent_streak: int = 0
     hesitation_prompted_at_pos: int | None = None
     target_highlighted_at_pos: bool = False
+    last_matched_pitch: int | None = None
+    last_matched_time_s: float | None = None
+    last_matched_channel: int | None = None
     metrics: GuidedAttemptMetrics = field(init=False)
 
     def __post_init__(self) -> None:
@@ -109,13 +113,25 @@ def process_guided_note(
     if velocity is not None and velocity > 0:
         attempt.metrics.velocity_available = True
 
-    _, expected = attempt.current_pair
+    ev_idx, expected = attempt.current_pair
 
     if actual_pitch != expected.pitch:
         attempt.errors_at_current_pos += 1
         attempt.fluent_streak = 0
         attempt.metrics.wrong_attempts_count += 1
         attempt.metrics.extra_notes_count += 1
+        # Record exact mistake location on first error at this position so review ALWAYS explains WHERE
+        if attempt.errors_at_current_pos == 1:
+            attempt.metrics.mistake_details.append(
+                {
+                    "note_number": attempt.cursor + 1,
+                    "event_index": ev_idx,
+                    "expected_pitch": expected.pitch,
+                    "expected_name": friendly_pitch_name(expected.pitch),
+                    "played_pitch": actual_pitch,
+                    "played_name": friendly_pitch_name(actual_pitch),
+                }
+            )
 
         prev_spelling = (
             attempt.indexed_notes[attempt.cursor - 1][1].spelling if attempt.cursor > 0 else "START"

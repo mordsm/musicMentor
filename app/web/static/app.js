@@ -71,6 +71,9 @@
     attemptStartPerfS: 0,
     waitCursor: 0,
     waitWrongCount: 0,
+    waitMistakes: [],
+    lastWaitMatched: null,
+    lastMistakeEventIndices: new Set(),
     waitStreak: 0,
     recordedNotes: [],
     activeHeldPitches: new Map(),
@@ -1429,6 +1432,20 @@
             overlayGroup.appendChild(ledgerLine);
           }
 
+          const isReviewMistake = state.lastMistakeEventIndices && state.lastMistakeEventIndices.has(ev.event_index);
+          if (isReviewMistake && !isBlindEvaluationMode()) {
+            const errRing = document.createElementNS(svgNS, "circle");
+            errRing.setAttribute("class", "staff-mistake-ring");
+            errRing.setAttribute("cx", String(noteX + 5));
+            errRing.setAttribute("cy", String(noteY));
+            errRing.setAttribute("r", "12");
+            errRing.setAttribute("fill", "rgba(239, 68, 68, 0.20)");
+            errRing.setAttribute("stroke", "#ef4444");
+            errRing.setAttribute("stroke-width", "2.2");
+            errRing.setAttribute("pointer-events", "none");
+            overlayGroup.appendChild(errRing);
+          }
+
           const hitCircle = document.createElementNS(svgNS, "circle");
           hitCircle.setAttribute("cx", String(noteX + 5));
           hitCircle.setAttribute("cy", String(noteY));
@@ -1703,6 +1720,7 @@
 
   function loadPieceIntoView(pieceObj, preferredPhraseId = null) {
     state.piece = pieceObj;
+    state.lastMistakeEventIndices = new Set();
     const options = getScopeOptions();
     let idx = 0;
     if (preferredPhraseId) {
@@ -2056,6 +2074,7 @@
         const found = opts.findIndex((o) => (o.phrase_id ?? null) === targetPhrase);
         if (found >= 0 && found !== state.selectedPhraseIndex) {
           state.selectedPhraseIndex = found;
+          state.lastMistakeEventIndices = new Set();
           renderPhraseButtons();
         }
       }
@@ -2148,12 +2167,25 @@
         ? `פעם 1: ${m.first_pass_percent}% · השלמה: ${m.completion_percent}%`
         : "—";
       const hadMistakes = Number(m.wrong_attempts_count || 0) > 0 || (m.first_pass_percent != null && Number(m.first_pass_percent) < 100);
+      const mistakes = Array.isArray(m.mistake_details) ? m.mistake_details : [];
+      state.lastMistakeEventIndices = hadMistakes
+        ? new Set(mistakes.map((x) => x.event_index).filter((v) => v !== null && v !== undefined))
+        : new Set();
+      if (state.lastMistakeEventIndices.size > 0) renderStaff();
+      const mistakeWhereHe = mistakes.length
+        ? mistakes
+            .slice(0, 3)
+            .map((x) => `תו ${x.note_number} (צריך ${hebrewNameForMidi(x.expected_pitch)}, נוגן ${hebrewNameForMidi(x.played_pitch)})`)
+            .join(" · ")
+        : "";
       const autoMsg =
         pl.pending_auto_action === "next_unit"
           ? "Emma מעבירה אותך אוטומטית לשלב הבא (אפשר ללחוץ Pause / Practice Again לעצירה)."
           : pl.pending_auto_action === "continue_guided"
             ? (hadMistakes
-                ? "הייתה טעות במקטע — Emma חוזרת איתך על אותו המקטע עד לביצוע נקי."
+                ? (mistakeWhereHe
+                    ? `הטעות זוהתה ב־${mistakeWhereHe} (מסומן באדום בחמשה) — Emma חוזרת איתך על המקטע עד לביצוע נקי.`
+                    : "הייתה טעות במקטע — Emma חוזרת איתך על אותו המקטע עד לביצוע נקי.")
                 : "Emma מתחילה מיד סבב חיזוק עם פחות רמזים…")
             : String(pl.pending_auto_action || "").startsWith("next_piece:")
               ? "כל הכבוד! Emma מעבירה אותך אוטומטית ליצירה הבאה (אודה לשמחה)…"
@@ -2161,7 +2193,9 @@
       setFeedback({
         tone: hadMistakes ? "warning" : "success",
         headline: hadMistakes
-          ? `סיימת עם טעות (${m.first_pass_ratio} בפעם ראשונה) — חוזרים על המקטע עד לביצוע נקי.`
+          ? (mistakeWhereHe
+              ? `טעות ב־${mistakeWhereHe} — חוזרים על המקטע עד לביצוע נקי.`
+              : `סיימת עם טעות (${m.first_pass_ratio} בפעם ראשונה) — חוזרים על המקטע עד לביצוע נקי.`)
           : `הושלם נקי (${m.completion_ratio}) · דיוק פעם ראשונה: ${m.first_pass_percent}% (${m.first_pass_ratio})`,
         action: autoMsg,
       });
@@ -2561,6 +2595,8 @@
     state.countInActive = false;
     state.waitCursor = 0;
     state.waitWrongCount = 0;
+    state.waitMistakes = [];
+    state.lastWaitMatched = null;
     state.noteConsecutiveWrong = 0;
     state.waitStreak = 0;
     state.recordedNotes = [];
@@ -2814,6 +2850,8 @@
         pitch: ev.pitch,
         velocity: ev.velocity ?? null,
         duration_s: ev.duration_s ?? null,
+        channel: typeof ev.channel === "number" ? ev.channel : null,
+        host_monotonic_s: typeof ev.host_monotonic_s === "number" ? ev.host_monotonic_s : null,
       });
       return;
     }
@@ -2885,6 +2923,23 @@
       const expected = scopeNotes[state.waitCursor];
       if (!expected) return;
 
+      // Ignore spurious hardware key-contact bounce (1ms..120ms) or dual-channel echo of just-matched previous note
+      if (ev.pitch !== expected.pitch && state.lastWaitMatched && ev.pitch === state.lastWaitMatched.pitch) {
+        const dtPrev = onsetS - state.lastWaitMatched.ts;
+        const isDualCh =
+          typeof ev.channel === "number" &&
+          typeof state.lastWaitMatched.channel === "number" &&
+          ev.channel !== state.lastWaitMatched.channel &&
+          dtPrev >= 0 &&
+          dtPrev <= 0.05;
+        const isBounce = dtPrev >= 0.0005 && dtPrev <= 0.12;
+        if (isDualCh || isBounce) {
+          state.recordedNotes.pop();
+          state.activeHeldPitches.delete(ev.pitch);
+          return;
+        }
+      }
+
       if (ev.pitch !== expected.pitch) {
         state.waitWrongCount += 1;
         state.noteConsecutiveWrong += 1;
@@ -2892,6 +2947,16 @@
         const playedHe = hebrewNameForMidi(ev.pitch);
         const playedSolfege = solfegeNameForMidi(ev.pitch);
         const expectedSolfege = solfegeNameForMidi(expected.pitch);
+        if (state.noteConsecutiveWrong === 1) {
+          state.waitMistakes.push({
+            noteNumber: state.waitCursor + 1,
+            eventIndex: expected.event_index,
+            expectedHe: expected.hebrew_name_with_octave,
+            playedHe,
+            expectedSolfege,
+            playedSolfege,
+          });
+        }
         const diff = ev.pitch - expected.pitch;
         const dirHe = diff > 0 ? "שמאלה (נמוך יותר)" : "ימינה (גבוה יותר)";
         const dirEn = diff > 0 ? "to the left" : "to the right";
@@ -2944,6 +3009,11 @@
       }
 
       const recovered = state.noteConsecutiveWrong > 0;
+      state.lastWaitMatched = {
+        pitch: ev.pitch,
+        ts: onsetS,
+        channel: typeof ev.channel === "number" ? ev.channel : null,
+      };
       state.noteConsecutiveWrong = 0;
       state.hintKeyPitch = null;
       state.waitCursor += 1;
@@ -3273,21 +3343,35 @@
         if (hadMistakes) {
           state.lastSummary.statusLabel = "נדרש ביצוע נקי";
           state.lastSummary.tone = "warning";
+          const wm = state.waitMistakes || [];
+          state.lastMistakeEventIndices = new Set(wm.map((x) => x.eventIndex));
+          renderStaff();
+          const whereHe = wm.length
+            ? wm.slice(0, 3).map((x) => `תו ${x.noteNumber} (צריך ${x.expectedHe}, נוגן ${x.playedHe})`).join(" · ")
+            : "";
+          const whereEn = wm.length === 1
+            ? `note ${wm[0].noteNumber}, ${wm[0].expectedSolfege} (you played ${wm[0].playedSolfege})`
+            : wm.length > 1
+              ? wm.slice(0, 3).map((x) => `note ${x.noteNumber} (${x.expectedSolfege})`).join(" and ")
+              : "this section";
           setFeedback({
             tone: "warning",
-            headline: `סיימת עם ${state.waitWrongCount} טעויות (${firstPassPct}%) — חוזרים על המקטע עד לביצוע נקי.`,
-            action: "לא עוברים הלאה עד שמנגנים את המקטע בלי טעויות. מתחילים שוב מיד…",
+            headline: whereHe
+              ? `טעות ב־${whereHe} — חוזרים על המקטע עד לביצוע נקי.`
+              : `סיימת עם ${state.waitWrongCount} טעויות (${firstPassPct}%) — חוזרים על המקטע עד לביצוע נקי.`,
+            action: "הטעות מסומנת באדום בחמשה. לא עוברים הלאה עד שמנגנים נקי — מתחילים שוב מיד…",
           });
-          speakCoachEnglish("You had a mistake in this section. Let's play it once more cleanly before moving on.");
+          speakCoachEnglish(`Almost clean, with a slip on ${whereEn}. Let's play this section once more cleanly before moving on.`);
           announce("חוזרים על המקטע עד לביצוע נקי");
           coachAutoTimer = window.setTimeout(() => {
             coachAutoTimer = null;
             if (!state.privateLessonActive && state.mode === "wait_for_note") {
               startPracticeAttempt({ preserveFeedback: true, announceCoach: false });
             }
-          }, 1600);
+          }, 1800);
           return;
         }
+        state.lastMistakeEventIndices = new Set();
         setFeedback({
           tone: "success",
           headline: `✓ הושלם נקי! דיוק פעם ראשונה: ${firstPassPct}% (${firstPassCorrect}/${nTotal})`,

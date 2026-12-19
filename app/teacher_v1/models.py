@@ -135,6 +135,7 @@ class GuidedAttemptMetrics:
     extra_notes_count: int = 0
     wrong_attempts_count: int = 0
     transition_errors: dict[str, int] = field(default_factory=dict)
+    mistake_details: list[dict[str, object]] = field(default_factory=list)
     hint_level_used: HintLevel = HintLevel.H3
     duration_available: bool = False
     velocity_available: bool = False
@@ -175,6 +176,7 @@ class GuidedAttemptMetrics:
             "extra_notes_count": self.extra_notes_count,
             "wrong_attempts_count": self.wrong_attempts_count,
             "transition_errors": dict(self.transition_errors),
+            "mistake_details": list(self.mistake_details),
             "hint_level": self.hint_level_used.value,
             "duration_available": self.duration_available,
             "velocity_available": self.velocity_available,

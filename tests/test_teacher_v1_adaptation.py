@@ -204,6 +204,11 @@ def test_mistake_in_segment_repeats_same_segment_until_clean(tmp_path: Path) -> 
     rev_err = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 67})
     assert rev_err["state"] == LessonState.REVIEW.value
     assert rev_err["pending_auto_action"] == "continue_guided"
+    # Review MUST specify WHERE the mistake happened (note 2, Re, played Mi)!
+    cap = rev_err["decision"]["directive"]["caption_text"]
+    assert "note 2" in cap.lower() and "re" in cap.lower() and "mi" in cap.lower()
+    details = rev_err["last_guided_metrics"]["mistake_details"]
+    assert len(details) == 1 and details[0]["note_number"] == 2 and details[0]["expected_name"] == "Re"
 
     # After review speech finishes, Emma stays on step_single_note (does NOT advance!)
     retry = orch.handle_event(
@@ -213,9 +218,16 @@ def test_mistake_in_segment_repeats_same_segment_until_clean(tmp_path: Path) -> 
     assert retry["current_unit_id"] == "step_single_note"
     assert retry["state"] == LessonState.GUIDED_PLAY.value
 
-    # Now play cleanly (zero mistakes) -> auto-advances to next unit!
-    for pitch in (60, 62, 64, 67):
-        rev_clean = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": pitch})
+    # Now play cleanly WITH a hardware key-bounce (35ms repeat of C4) and dual-channel echo of D4 -> STILL 100% clean!
+    orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 60, "channel": 0, "host_monotonic_s": 10.000})
+    bounce = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 60, "channel": 0, "host_monotonic_s": 10.035})
+    assert bounce["ignored"] is True and bounce["ignore_reason"] == "hardware_bounce_or_layer_echo"
+    orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 62, "channel": 0, "host_monotonic_s": 10.400})
+    dual = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 62, "channel": 1, "host_monotonic_s": 10.405})
+    assert dual["ignored"] is True and dual["ignore_reason"] == "hardware_bounce_or_layer_echo"
+    orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 64, "channel": 0, "host_monotonic_s": 10.800})
+    rev_clean = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 67, "channel": 0, "host_monotonic_s": 11.200})
+    assert rev_clean["last_guided_metrics"]["wrong_attempts_count"] == 0
     assert rev_clean["pending_auto_action"] == "next_unit"
 
 

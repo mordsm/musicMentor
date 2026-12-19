@@ -272,6 +272,14 @@ class DialogueGenerator:
             fp_pct = ctx.get("first_pass_percent")
             had_mistakes = bool(ctx.get("had_mistakes", False))
             if had_mistakes:
+                mistake_summary = str(ctx.get("mistake_summary") or "").strip()
+                if mistake_summary:
+                    return self._pick(
+                        [
+                            f"Almost clean on {goal_label}, with a slip on {mistake_summary}. Let's play it once more cleanly before moving on.",
+                            f"Good finish on {goal_label}, though there was a slip on {mistake_summary}. Let's repeat this section cleanly before advancing.",
+                        ]
+                    )
                 return self._pick(
                     [
                         f"You finished {goal_label}, with a mistake along the way. Let's play it once more cleanly before moving on.",
