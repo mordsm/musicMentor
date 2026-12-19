@@ -1412,6 +1412,23 @@
         const noteY = Array.isArray(ys) && ys.length ? ys[0] : y + 40;
 
         if (ev.kind === "note") {
+          // Crisp, unmistakable horizontal ledger line across Middle Do (C4 / MIDI 60)
+          if (ev.is_middle_c || ev.pitch === 60) {
+            const isTargetNow = targetMarkerIdx !== null && targetMarkerIdx !== undefined && ev.event_index === targetMarkerIdx;
+            const isDone = completedEventSet.has(ev.event_index);
+            const ledgerLine = document.createElementNS(svgNS, "line");
+            ledgerLine.setAttribute("class", "middle-do-ledger-line");
+            ledgerLine.setAttribute("x1", String(noteX - 8));
+            ledgerLine.setAttribute("x2", String(noteX + 18));
+            ledgerLine.setAttribute("y1", String(noteY));
+            ledgerLine.setAttribute("y2", String(noteY));
+            ledgerLine.setAttribute("stroke", isTargetNow ? markerColor : (isDone ? completedNoteColor : noteInkColor));
+            ledgerLine.setAttribute("stroke-width", "2.4");
+            ledgerLine.setAttribute("stroke-linecap", "round");
+            ledgerLine.setAttribute("pointer-events", "none");
+            overlayGroup.appendChild(ledgerLine);
+          }
+
           const hitCircle = document.createElementNS(svgNS, "circle");
           hitCircle.setAttribute("cx", String(noteX + 5));
           hitCircle.setAttribute("cy", String(noteY));
@@ -2130,17 +2147,22 @@
       els.metricAccuracy.textContent = m.first_pass_percent != null
         ? `פעם 1: ${m.first_pass_percent}% · השלמה: ${m.completion_percent}%`
         : "—";
+      const hadMistakes = Number(m.wrong_attempts_count || 0) > 0 || (m.first_pass_percent != null && Number(m.first_pass_percent) < 100);
       const autoMsg =
         pl.pending_auto_action === "next_unit"
           ? "Emma מעבירה אותך אוטומטית לשלב הבא (אפשר ללחוץ Pause / Practice Again לעצירה)."
           : pl.pending_auto_action === "continue_guided"
-            ? "Emma מתחילה מיד סבב חיזוק עם פחות רמזים…"
+            ? (hadMistakes
+                ? "הייתה טעות במקטע — Emma חוזרת איתך על אותו המקטע עד לביצוע נקי."
+                : "Emma מתחילה מיד סבב חיזוק עם פחות רמזים…")
             : String(pl.pending_auto_action || "").startsWith("next_piece:")
               ? "כל הכבוד! Emma מעבירה אותך אוטומטית ליצירה הבאה (אודה לשמחה)…"
               : "אפשר לבחור מבחן עצמאי, חזרה מודרכת, או המשך למשפט הבא.";
       setFeedback({
-        tone: "success",
-        headline: `הושלם (${m.completion_ratio}) · דיוק פעם ראשונה: ${m.first_pass_percent}% (${m.first_pass_ratio})`,
+        tone: hadMistakes ? "warning" : "success",
+        headline: hadMistakes
+          ? `סיימת עם טעות (${m.first_pass_ratio} בפעם ראשונה) — חוזרים על המקטע עד לביצוע נקי.`
+          : `הושלם נקי (${m.completion_ratio}) · דיוק פעם ראשונה: ${m.first_pass_percent}% (${m.first_pass_ratio})`,
         action: autoMsg,
       });
     } else if (st === "REVIEW" && pl.last_independent_result) {
@@ -3247,9 +3269,28 @@
         const steps = state.lessonBundle?.steps || [];
         const curIdx = steps.findIndex((s) => s.step_id === state.currentStepId);
         const hasNextStep = state.selectedCatalogPieceId === "mary_had_a_little_lamb_c_major_rh" && curIdx >= 0 && curIdx + 1 < steps.length;
+        const hadMistakes = state.waitWrongCount > 0;
+        if (hadMistakes) {
+          state.lastSummary.statusLabel = "נדרש ביצוע נקי";
+          state.lastSummary.tone = "warning";
+          setFeedback({
+            tone: "warning",
+            headline: `סיימת עם ${state.waitWrongCount} טעויות (${firstPassPct}%) — חוזרים על המקטע עד לביצוע נקי.`,
+            action: "לא עוברים הלאה עד שמנגנים את המקטע בלי טעויות. מתחילים שוב מיד…",
+          });
+          speakCoachEnglish("You had a mistake in this section. Let's play it once more cleanly before moving on.");
+          announce("חוזרים על המקטע עד לביצוע נקי");
+          coachAutoTimer = window.setTimeout(() => {
+            coachAutoTimer = null;
+            if (!state.privateLessonActive && state.mode === "wait_for_note") {
+              startPracticeAttempt({ preserveFeedback: true, announceCoach: false });
+            }
+          }, 1600);
+          return;
+        }
         setFeedback({
           tone: "success",
-          headline: `✓ הושלם! דיוק פעם ראשונה: ${firstPassPct}% (${firstPassCorrect}/${nTotal})`,
+          headline: `✓ הושלם נקי! דיוק פעם ראשונה: ${firstPassPct}% (${firstPassCorrect}/${nTotal})`,
           action: hasNextStep ? "עובר אוטומטית לשלב הבא במצב לימוד…" : "כל הכבוד! סיימת את השלב — אפשר להמשיך או לפתוח סיכום.",
         });
         announce("השלב הושלם בהצלחה");

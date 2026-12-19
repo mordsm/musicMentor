@@ -639,6 +639,9 @@ class TeacherOrchestrator:
             return self._handoff_to_play(session, is_targeted=False)
 
         if event_type == "speech_complete":
+            if session.state in {LessonState.READY, LessonState.GUIDED_PLAY, LessonState.TARGETED_PRACTICE}:
+                # Count quiet thinking time AFTER Emma finishes speaking, never while she is talking!
+                session.last_activity_s = now
             if session.state == LessonState.GREETING:
                 return self._begin_explain_and_demo(session, reason_code="greeting_finished")
             if session.state == LessonState.REVIEW and session.pending_auto_action:
@@ -996,7 +999,8 @@ class TeacherOrchestrator:
         elif next_piece_id:
             next_goal_label = "our next piece, Ode to Joy"
 
-        if offer_natural_stop:
+        had_mistakes = attempt.metrics.wrong_attempts_count > 0
+        if offer_natural_stop and not had_mistakes:
             session.pace.natural_stop_offered = True
             session.pending_auto_action = None
             speech = dlg.render(
@@ -1006,6 +1010,19 @@ class TeacherOrchestrator:
             )
             review_intent = "natural_stop_offer"
             review_reason = "natural_high_note_stop_offered"
+        elif had_mistakes:
+            # Repeat the same segment cleanly until played without mistakes before advancing!
+            session.pending_auto_action = "continue_guided"
+            speech = dlg.render(
+                "guided_complete",
+                learner_name=session.learner_name,
+                goal_label=session.active_segment.label if session.active_segment else "that phrase",
+                next_goal_label=None,
+                first_pass_percent=metrics_dict.get("first_pass_percent"),
+                had_mistakes=True,
+            )
+            review_intent = "guided_complete"
+            review_reason = "repeat_segment_until_clean"
         else:
             if has_next:
                 session.pending_auto_action = "next_unit"
@@ -1019,9 +1036,10 @@ class TeacherOrchestrator:
                 goal_label=session.active_segment.label if session.active_segment else "that phrase",
                 next_goal_label=next_goal_label,
                 first_pass_percent=metrics_dict.get("first_pass_percent"),
+                had_mistakes=False,
             )
             review_intent = "guided_complete"
-            review_reason = "guided_completed_without_90_gate"
+            review_reason = "guided_completed_clean"
         offers: list[str] = ["start_independent", "continue_guided"]
         if has_next:
             offers.append("next_unit")

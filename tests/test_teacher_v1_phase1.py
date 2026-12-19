@@ -191,13 +191,17 @@ def test_t12_and_t18_profile_isolation_hesitation_no_nagging_and_fluent_silence(
     assert "Maya" in st2["decision"]["directive"]["caption_text"]
     assert st1["session_id"] != st2["session_id"]
 
-    # T18: Hesitation fires ONCE after 8s idle in GUIDED_PLAY (never nags twice at same position)
+    # T18: Hesitation fires ONCE after >= 10s idle in GUIDED_PLAY (never before 10s, never nags twice)
     _advance_to_guided_play(orch, "learner_1")
     clk.advance(5.0)
     st_no = orch.handle_event("learner_1", {"event_type": "hesitation_tick"})
-    assert st_no["decision"]["utterance_intent"] == "handoff"  # unchanged before 8s
+    assert st_no["decision"]["utterance_intent"] == "handoff"  # unchanged before 10s
 
-    clk.advance(4.0)  # 9s total
+    clk.advance(4.0)  # 9s total -> STILL < 10s!
+    st_still_no = orch.handle_event("learner_1", {"event_type": "hesitation_tick"})
+    assert st_still_no["decision"]["utterance_intent"] == "handoff"
+
+    clk.advance(2.0)  # 11s total -> >= 10s!
     st_hes = orch.handle_event("learner_1", {"event_type": "hesitation_tick"})
     assert st_hes["decision"]["utterance_intent"] == "hesitation"
     tok_after_hes = st_hes["generation_token"]

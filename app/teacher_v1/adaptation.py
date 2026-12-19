@@ -100,21 +100,22 @@ class SessionPaceTracker:
             return "sprint"
         return "steady"
 
-    def compute_adaptive_hesitation_s(self, base_timeout_s: float = 8.0) -> float:
-        """Compute observation-driven hesitation threshold from learner's actual playing pace."""
+    def compute_adaptive_hesitation_s(self, base_timeout_s: float = 10.0) -> float:
+        """Compute observation-driven hesitation threshold (always >= 10.0s before offering another demo)."""
+        min_floor = max(10.0, float(base_timeout_s))
         med = self.median_inter_note_s
         if med is not None:
-            adaptive = max(6.0, min(18.0, med * 3.5))
+            adaptive = max(min_floor, min(18.0, med * 3.5))
             if self.energy_mode == "calm":
                 adaptive = min(18.0, adaptive * 1.1)
         else:
-            adaptive = float(base_timeout_s)
+            adaptive = min_floor
 
         if self.energy_mode == "focused":
-            adaptive = max(5.5, adaptive * 0.85)
+            adaptive = max(min_floor, adaptive * 0.85)
         elif self.energy_mode == "short":
-            adaptive = max(5.5, adaptive * 0.9)
-        return round(adaptive, 2)
+            adaptive = max(min_floor, adaptive * 0.9)
+        return round(max(10.0, adaptive), 2)
 
     def select_communication_depth(self, *, explicit_detail_requested: bool = False) -> CommunicationDepth:
         """Modulate Emma's explanation richness in real time based on pace & explicit preference."""
@@ -142,7 +143,7 @@ class SessionPaceTracker:
         effective_target_min = 5 if self.energy_mode == "short" else max(5, int(target_minutes))
         return elapsed_session_s >= effective_target_min * 60.0
 
-    def to_dict(self, *, base_timeout_s: float = 8.0) -> dict[str, object]:
+    def to_dict(self, *, base_timeout_s: float = 10.0) -> dict[str, object]:
         return {
             "energy_mode": self.energy_mode,
             "preferred_style": self.preferred_style,

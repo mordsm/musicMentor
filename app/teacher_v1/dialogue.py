@@ -270,6 +270,14 @@ class DialogueGenerator:
             goal_label = str(ctx.get("goal_label") or "that phrase")
             next_label = ctx.get("next_goal_label")
             fp_pct = ctx.get("first_pass_percent")
+            had_mistakes = bool(ctx.get("had_mistakes", False))
+            if had_mistakes:
+                return self._pick(
+                    [
+                        f"You finished {goal_label}, with a mistake along the way. Let's play it once more cleanly before moving on.",
+                        f"Good recovery on {goal_label}. Let's run through it one more time smoothly without mistakes before advancing.",
+                    ]
+                )
             next_bridge = f" Next, let's move on to {next_label}." if next_label else ""
             if isinstance(fp_pct, (int, float)) and fp_pct >= 100.0:
                 return self._pick(

@@ -190,3 +190,32 @@ def test_emma_hands_free_auto_leads_from_step_to_step_and_next_piece(tmp_path: P
     assert ode_start["current_unit_id"] == "ode_to_joy_c_major_rh:p1"
     assert ode_start["state"] == LessonState.DEMONSTRATE.value
 
+
+def test_mistake_in_segment_repeats_same_segment_until_clean(tmp_path: Path) -> None:
+    """If the learner makes a mistake during a segment, Emma repeats that segment instead of advancing until clean."""
+    orch, _, _ = _setup(tmp_path)
+    orch.start_lesson("learner_1", start_step_id="step_single_note")
+    _to_play(orch)
+    # Play C4, wrong E4, corrected D4, E4, G4
+    orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 60})
+    orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 64})
+    orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 62})
+    orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 64})
+    rev_err = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 67})
+    assert rev_err["state"] == LessonState.REVIEW.value
+    assert rev_err["pending_auto_action"] == "continue_guided"
+
+    # After review speech finishes, Emma stays on step_single_note (does NOT advance!)
+    retry = orch.handle_event(
+        "learner_1",
+        {"event_type": "speech_complete", "generation_token": rev_err["generation_token"]},
+    )
+    assert retry["current_unit_id"] == "step_single_note"
+    assert retry["state"] == LessonState.GUIDED_PLAY.value
+
+    # Now play cleanly (zero mistakes) -> auto-advances to next unit!
+    for pitch in (60, 62, 64, 67):
+        rev_clean = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": pitch})
+    assert rev_clean["pending_auto_action"] == "next_unit"
+
+

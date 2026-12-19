@@ -70,7 +70,7 @@ class TeacherConfig:
     speech_volume: float = 0.72
     demo_tempo_scale: float = 1.0
     slow_demo_tempo_scale: float = 0.7
-    hesitation_timeout_s: float = 8.0
+    hesitation_timeout_s: float = 10.0
     max_targeted_cycles: int = 2
     targeted_successes_to_fade: int = 2
     session_target_minutes: int = 12
