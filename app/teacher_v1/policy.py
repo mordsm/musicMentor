@@ -148,7 +148,7 @@ def process_guided_note(
                     utterance_intent="bounded_break_offer",
                     utterance_ctx={},
                     highlight_target_key=True,
-                    offer_actions=("slower_demo", "skip_unit", "pause"),
+                    offer_actions=("continue_guided", "slower_demo", "skip_unit", "pause"),
                 )
             if not attempt.is_targeted and phrase_note_count >= 2:
                 micro = build_targeted_micro_segment(piece, attempt.segment, phrase_note_count, attempt.cursor)

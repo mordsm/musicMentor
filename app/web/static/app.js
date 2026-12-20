@@ -2010,12 +2010,18 @@
 
     if (!isActive) {
       if (teacherVoice && teacherVoice.isEnabled) teacherVoice.disable();
+      if (els.practiceActionRow) {
+        els.practiceActionRow.hidden = state.mode === "demo" || state.mode === "summary";
+      }
       if (pl.decision?.directive?.caption_text) {
         setFeedback({ tone: "neutral", headline: pl.decision.directive.caption_text });
       }
       renderStaff();
       renderVirtualKeyboard();
       refreshPrivateLessonPlan(state.activeProfileId);
+      if (state.mode === "wait_for_note" && state.piece) {
+        startPracticeAttempt({ preserveFeedback: true, announceCoach: false });
+      }
       return;
     }
 
@@ -2382,6 +2388,11 @@
           }),
         });
         const data = await resp.json();
+        if (resp.ok && data.teacher && data.teacher.reason === "no_active_session") {
+          // Server restarted while tab was open — transparently resume Emma from saved checkpoint!
+          startPrivateLesson();
+          return;
+        }
         if (resp.ok && data.teacher && !data.teacher.ignored) {
           applyPrivateLessonState(data.teacher);
         }
@@ -2405,6 +2416,9 @@
     }
     if (els.privateLessonBar) els.privateLessonBar.hidden = true;
     if (els.teacherPrompt) els.teacherPrompt.hidden = false;
+    if (els.practiceActionRow) {
+      els.practiceActionRow.hidden = state.mode === "demo" || state.mode === "summary";
+    }
     try {
       await fetch("/api/teacher/event", {
         method: "POST",
@@ -2848,6 +2862,13 @@
           tone: "neutral",
           headline: `נקלט ${noteHe} מהאורגן — המתן רגע לסיום ההדגמה של Emma.`,
         });
+      } else if (plSt === "REVIEW" && !state.privateLessonState?.pending_auto_action) {
+        const offers = state.privateLessonState?.decision?.offer_actions || [];
+        const coord = getTeacherAudio();
+        if (offers.includes("continue_guided") && (!coord || !coord.isBusy)) {
+          sendPrivateLessonEvent({ event_type: "continue_guided" });
+          return;
+        }
       }
       sendPrivateLessonEvent({
         event_type: "note_on",
@@ -2893,14 +2914,21 @@
     }
 
     if (!state.practiceActive) {
-      if (!ev.simulated && state.mode !== "demo" && state.mode !== "free_practice" && state.mode !== "summary") {
-        setFeedback({
-          tone: "neutral",
-          headline: `נקלט ${noteHe} מהאורגן.`,
-          action: "לחץ ״התחל תרגול״ כדי להתחיל את הבדיקה.",
-        });
+      if (state.mode === "wait_for_note" && state.piece) {
+        // In Learning mode, NEVER block on a missing "התחל תרגול" button — start immediately on organ play!
+        if (els.practiceActionRow) els.practiceActionRow.hidden = false;
+        startPracticeAttempt({ preserveFeedback: true, announceCoach: false });
+      } else {
+        if (!ev.simulated && state.mode !== "demo" && state.mode !== "free_practice" && state.mode !== "summary") {
+          if (els.practiceActionRow) els.practiceActionRow.hidden = false;
+          setFeedback({
+            tone: "neutral",
+            headline: `נקלט ${noteHe} מהאורגן.`,
+            action: "לחץ ״התחל תרגול״ כדי להתחיל את הבדיקה.",
+          });
+        }
+        return;
       }
-      return;
     }
 
     if (state.mode === "demo" || state.mode === "free_practice" || state.mode === "summary") return;
@@ -3376,10 +3404,16 @@
           return;
         }
         state.lastMistakeEventIndices = new Set();
+        const scopeOpts = getScopeOptions();
+        const hasNextPhrase = !hasNextStep && state.selectedPhraseIndex > 0 && state.selectedPhraseIndex + 1 < scopeOpts.length;
         setFeedback({
           tone: "success",
           headline: `✓ הושלם נקי! דיוק פעם ראשונה: ${firstPassPct}% (${firstPassCorrect}/${nTotal})`,
-          action: hasNextStep ? "עובר אוטומטית לשלב הבא במצב לימוד…" : "כל הכבוד! סיימת את השלב — אפשר להמשיך או לפתוח סיכום.",
+          action: hasNextStep
+            ? "עובר אוטומטית לשלב הבא במצב לימוד…"
+            : hasNextPhrase
+              ? "עובר אוטומטית למשפט הבא…"
+              : "כל הכבוד! סיימת את המקטע נקי — אפשר לנגן שוב מיד או להחליף מנגינה.",
         });
         announce("השלב הושלם בהצלחה");
         if (hasNextStep) {
@@ -3388,6 +3422,15 @@
             coachAutoTimer = null;
             if (!state.privateLessonActive && state.mode === "wait_for_note") {
               selectLessonStep(nextStepId, { persist: true, fromGuidedCoach: false });
+            }
+          }, 1400);
+        } else if (hasNextPhrase) {
+          const nextPhIdx = state.selectedPhraseIndex + 1;
+          coachAutoTimer = window.setTimeout(() => {
+            coachAutoTimer = null;
+            if (!state.privateLessonActive && state.mode === "wait_for_note") {
+              selectPhraseScope(nextPhIdx);
+              startPracticeAttempt({ preserveFeedback: false, announceCoach: false });
             }
           }, 1400);
         }

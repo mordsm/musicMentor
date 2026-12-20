@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Music Mentor — מורה אינטראקטיבי לאורגן</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='white'%3E%E2%99%AA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/app.css?v=16">
+  <link rel="stylesheet" href="/static/app.css?v=17">
 </head>
 <body>
   <a href="#main-content" class="skip-link visually-hidden">דלג לאזור הנגינה</a>
@@ -82,6 +82,14 @@
           data-explain-title="MIDI Organ Connection Status"
           data-explain="Shows whether your physical USB MIDI organ is connected and listening. When green, every key you press on your real keyboard appears live on screen. Click this badge to open MIDI device settings."
         >● אין אורגן מחובר</button>
+
+        <span
+          id="face-status-pill"
+          class="topbar-face-btn"
+          data-available="false"
+          role="status"
+          title="פעולות פנים מהמצלמה המקומית. אין שמירת וידאו."
+        >פנים: לא מחובר</span>
 
         <button
           type="button"
@@ -968,6 +976,7 @@
   <script src="/static/vendor/vexflow.js"></script>
   <script src="/static/teacher_audio.js?v=17"></script>
   <script src="/static/teacher_voice.js?v=17"></script>
-  <script src="/static/app.js?v=20"></script>
+  <script src="/static/app.js?v=21"></script>
+  <script src="/static/face-status.js?v=1"></script>
 </body>
 </html>
