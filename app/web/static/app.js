@@ -100,7 +100,22 @@
     noteConsecutiveWrong: 0,
     privateLessonActive: false,
     privateLessonState: null,
+    // Keyboard 3-mode display (guide / feedback / hidden) & 3-color live flash
+    keyboardDisplayMode: window.localStorage.getItem("music_mentor_kbd_display_mode") || "guide",
+    correctFlashPitch: null,
+    // Focused vs Full sheet notation view
+    staffViewMode: window.localStorage.getItem("music_mentor_staff_view_mode") || "focused",
+    // Learning style persona (playful / songs / structured)
+    learningStyle: window.localStorage.getItem("music_mentor_learning_style") || "",
+    // Behavioral intelligence (improvement, transitions, pace, silent hesitation)
+    lastScopeAccuracy: {},
+    transitionTroubleCounts: {},
+    lastMatchedPitch: null,
+    lastWaitNotePerfMs: 0,
+    manualHesitationNotedForCursor: -1,
   };
+
+  let correctFlashTimer = null;
 
   let demoCompletionResolver = null;
   let teacherAudio = null;
@@ -223,11 +238,19 @@
     // Private Lesson (Emma) UI
     emmaStudioCard: document.getElementById("emma-studio-card"),
     emmaMoodBadge: document.getElementById("emma-mood-badge"),
+    emmaStylePicker: document.getElementById("emma-style-picker"),
     emmaProactiveChips: document.getElementById("emma-proactive-chips"),
     emmaProactiveQuestion: document.getElementById("emma-proactive-question"),
     btnProactiveYes: document.getElementById("btn-proactive-yes"),
     btnProactiveNo: document.getElementById("btn-proactive-no"),
     measureProgressPill: document.getElementById("measure-progress-pill"),
+    journeyMilestonePill: document.getElementById("journey-milestone-pill"),
+    keyboardStage: document.getElementById("keyboard-stage"),
+    keyboardViewport: document.getElementById("keyboard-viewport"),
+    keyboardHiddenBar: document.getElementById("keyboard-hidden-bar"),
+    btnShowKeyboardAgain: document.getElementById("btn-show-keyboard-again"),
+    btnPopoverOpenMidi: document.getElementById("btn-popover-open-midi"),
+    btnPopoverOpenSettings: document.getElementById("btn-popover-open-settings"),
     confettiLayer: document.getElementById("confetti-layer"),
     btnPauseLabel: document.getElementById("btn-pause-label"),
     btnPrivateLesson: document.getElementById("btn-private-lesson"),
@@ -1147,19 +1170,59 @@
     highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
   }
 
+  function flashKeyboardCorrect(pitch) {
+    if (typeof pitch !== "number") return;
+    if (correctFlashTimer) window.clearTimeout(correctFlashTimer);
+    state.correctFlashPitch = pitch;
+    highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
+    correctFlashTimer = window.setTimeout(() => {
+      correctFlashTimer = null;
+      state.correctFlashPitch = null;
+      highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
+    }, 380);
+  }
+
+  function setKeyboardDisplayMode(mode) {
+    const clean = mode === "feedback" || mode === "hidden" ? mode : "guide";
+    state.keyboardDisplayMode = clean;
+    window.localStorage.setItem("music_mentor_kbd_display_mode", clean);
+    if (els.keyboardStage) els.keyboardStage.dataset.kbdDisplay = clean;
+    if (els.keyboardViewport) els.keyboardViewport.hidden = clean === "hidden";
+    if (els.keyboardHiddenBar) els.keyboardHiddenBar.hidden = clean !== "hidden";
+    document.querySelectorAll(".kbd-display-btn").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.kbdDisplay === clean));
+    });
+    highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
+  }
+
+  function setStaffViewMode(mode) {
+    const clean = mode === "full" ? "full" : "focused";
+    state.staffViewMode = clean;
+    window.localStorage.setItem("music_mentor_staff_view_mode", clean);
+    document.querySelectorAll(".staff-view-btn").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.staffView === clean));
+    });
+    renderStaff();
+  }
+
   function highlightKeyboardPitch(activePitch, hintPitch = state.hintKeyPitch) {
     const blind = isBlindEvaluationMode();
+    const kbdMode = state.keyboardDisplayMode || "guide";
+    if (kbdMode === "hidden") return;
     const isUpcomingMode = state.keyboardHighlightMode !== "current";
     const inGuidedPlay = state.mode === "wait_for_note" || state.privateLessonActive;
-    const showTarget = inGuidedPlay && !blind && isUpcomingMode && state.targetPitch !== null;
-    const showPressed = !inGuidedPlay || state.isPlaying || !isUpcomingMode || blind;
-    const allowFinger = state.showFingering && !blind;
+    // In "guide" mode: next target key glows orange + finger badge; pressed key lights blue; correct hit flashes green!
+    // In "feedback" mode: no upcoming orange target hint — only live blue press & green correct hit!
+    const showTarget = kbdMode === "guide" && inGuidedPlay && !blind && isUpcomingMode && state.targetPitch !== null;
+    const allowFinger = kbdMode === "guide" && state.showFingering && !blind;
 
     els.virtualKeyboard.querySelectorAll(".piano-key").forEach((el) => {
       const midi = Number(el.dataset.midi);
-      const isAct = showPressed && activePitch !== null && midi === activePitch;
-      const isHnt = !isAct && !blind && hintPitch !== null && midi === hintPitch;
-      const isTgt = !isAct && !isHnt && showTarget && midi === state.targetPitch;
+      const isCor = !blind && state.correctFlashPitch !== null && midi === state.correctFlashPitch;
+      const isAct = !isCor && activePitch !== null && midi === activePitch;
+      const isHnt = !isCor && !isAct && !blind && hintPitch !== null && midi === hintPitch;
+      const isTgt = !isCor && !isAct && !isHnt && showTarget && midi === state.targetPitch;
+      el.classList.toggle("is-correct", isCor);
       el.classList.toggle("is-active", isAct);
       el.classList.toggle("is-hint", isHnt);
       el.classList.toggle("is-target", isTgt);
@@ -1167,14 +1230,14 @@
       let fingerNum = null;
       if (allowFinger) {
         if (isTgt && state.targetFinger) fingerNum = state.targetFinger;
-        else if (isAct && state.activeFinger) fingerNum = state.activeFinger;
+        else if ((isAct || isCor) && state.activeFinger) fingerNum = state.activeFinger;
       }
       el.classList.toggle("has-finger", Boolean(fingerNum));
       const fBadge = el.querySelector(".key-finger-badge");
       if (fBadge) fBadge.textContent = fingerNum ? String(fingerNum) : "";
 
       const badge = el.querySelector(".key-active-badge");
-      if (badge) badge.textContent = isHnt ? "★ רמז" : "";
+      if (badge) badge.textContent = isHnt ? "★ רמז" : (isCor ? "✓" : "");
     });
   }
 
@@ -1227,6 +1290,25 @@
         ({ bar }) => bar.start_beat >= scope.start_beat - 1e-6 && bar.end_beat <= scope.end_beat + 1e-6
       );
       if (scoped.length > 0) visibleBars = scoped;
+    } else if (state.staffViewMode === "focused" && piece.phrases.length > 2 && visibleBars.length > 4) {
+      // "Focused Play Mode": show current musical phrase + next phrase so learner never loses their place!
+      const refIdx = getDesiredStaffMarkerEventIndex();
+      const refEvent = refIdx !== null ? piece.events.find((e) => e.event_index === refIdx) : null;
+      let activePhraseIdx = 0;
+      if (refEvent) {
+        const foundIdx = piece.phrases.findIndex(
+          (p) => refEvent.onset_beats >= p.start_beat - 1e-6 && refEvent.onset_beats < p.end_beat - 1e-6
+        );
+        if (foundIdx >= 0) activePhraseIdx = foundIdx;
+      }
+      const startP = piece.phrases[activePhraseIdx];
+      const endP = piece.phrases[Math.min(piece.phrases.length - 1, activePhraseIdx + 1)];
+      if (startP && endP) {
+        const scoped = visibleBars.filter(
+          ({ bar }) => bar.start_beat >= startP.start_beat - 1e-6 && bar.end_beat <= endP.end_beat + 1e-6
+        );
+        if (scoped.length > 0) visibleBars = scoped;
+      }
     } else if (isMobile && piece.phrases.length > 0 && visibleBars.length > 2) {
       const p0 = piece.phrases[0];
       const scoped = visibleBars.filter(
@@ -1728,6 +1810,27 @@
       btn.title = `${step.title_he} — ${stageLabel}`;
       btn.textContent = stage === "mastered" || stage === "retained" ? `✓ ${idx + 1}` : String(idx + 1);
     });
+    updateJourneyMilestoneUI(activeIdx, skills);
+  }
+
+  function updateJourneyMilestoneUI(activeStepIdx = 0, skills = {}) {
+    if (!els.journeyMilestonePill) return;
+    if (state.selectedCatalogPieceId && state.selectedCatalogPieceId !== "mary_had_a_little_lamb_c_major_rh") {
+      els.journeyMilestonePill.textContent = "🎶 שיר חדש במסע שלי";
+      return;
+    }
+    const masteredCount = Object.values(skills || {}).filter((s) => s === "mastered" || s === "retained").length;
+    if (masteredCount >= 7 || activeStepIdx >= 7) {
+      els.journeyMilestonePill.textContent = "🎶 ניגנתי שיר שלם";
+    } else if (activeStepIdx >= 6) {
+      els.journeyMilestonePill.textContent = "🌟 מנגן בלי עזרה";
+    } else if (activeStepIdx >= 4) {
+      els.journeyMilestonePill.textContent = "🎼 לומד לקרוא תווים";
+    } else if (activeStepIdx >= 2) {
+      els.journeyMilestonePill.textContent = "🎵 המנגינה הראשונה שלי";
+    } else {
+      els.journeyMilestonePill.textContent = "🎹 מכיר את הקלידים";
+    }
   }
 
   function loadPieceIntoView(pieceObj, preferredPhraseId = null) {
@@ -1956,6 +2059,57 @@
     END: "השיעור הסתיים",
   };
 
+  const LEARNING_STYLE_COPY = {
+    playful: {
+      greeting: "בוא ננגן ביחד! מוכן לאתגר הקצר הבא? אני איתך בכל צליל.",
+      mistake: (expectedHe) => `כמעט! חיפשנו ${expectedHe}. עוד ניסיון קטן ואתה על זה!`,
+      streak: (n) => `וואו! ${n} תווים רצופים בול במקום! ✨`,
+      success: "אלוף! הצלחת לנגן את כל המשפט ברצף!",
+      quietListen: "אמה מקשיבה…",
+    },
+    songs: {
+      greeting: "בוא ננגן ביחד! היום נגרום למנגינה הזו להישמע חלק וזורם.",
+      mistake: (expectedHe) => `קרוב מאוד — חיפשנו ${expectedHe}. נסה שוב בקצב שנוח לך.`,
+      streak: (n) => `זרימה נהדרת — ${n} תווים נקיים ברצף!`,
+      success: "יפה מאוד! המשפט נשמע כבר כמו שיר אמיתי.",
+      quietListen: "אמה מקשיבה…",
+    },
+    structured: {
+      greeting: "בוא ננגן ביחד! נעבור על המשפט צעד אחר צעד, בלי לחץ.",
+      mistake: (expectedHe) => `כמעט! חיפשנו ${expectedHe}. נסה שוב, בקצב שלך.`,
+      streak: (n) => `יציבות מצוינת — ${n} תווים מדויקים ברצף.`,
+      success: "יפה מאוד! הצלחת לנגן את כל המשפט בצורה נקייה ומסודרת.",
+      quietListen: "אמה מקשיבה…",
+    },
+  };
+
+  function getStyleCopy() {
+    return LEARNING_STYLE_COPY[state.learningStyle] || LEARNING_STYLE_COPY.structured;
+  }
+
+  function setEmmaPresence(level) {
+    if (!els.emmaStudioCard) return;
+    els.emmaStudioCard.dataset.presence = level === "quiet" ? "quiet" : "prominent";
+  }
+
+  function setLearningStyle(style, { fromUser = true } = {}) {
+    const clean = style === "playful" || style === "songs" ? style : "structured";
+    state.learningStyle = clean;
+    window.localStorage.setItem("music_mentor_learning_style", clean);
+    document.documentElement.dataset.learningStyle = clean;
+    document.querySelectorAll(".style-choice-btn").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.learningStyle === clean));
+    });
+    if (els.emmaStylePicker) els.emmaStylePicker.hidden = true;
+    if (fromUser) {
+      const copy = getStyleCopy();
+      setEmmaPresence("prominent");
+      setEmmaMood("happy", "סגנון הותאם ✨");
+      if (els.teacherPromptMain) els.teacherPromptMain.textContent = copy.greeting;
+      setFeedback({ tone: "success", headline: copy.greeting });
+    }
+  }
+
   function setEmmaMood(mood, statusText = null) {
     if (els.emmaStudioCard) {
       els.emmaStudioCard.dataset.mood = mood || "idle";
@@ -2171,24 +2325,30 @@
         els.plTurnPill.textContent = PL_TURN_LABELS[st] || st;
       }
     }
-    // Live Emma Avatar Expression & Mood
+    // Live Emma Avatar Expression & Two-Level Presence (Prominent when guiding, Quiet while playing!)
     const decActionNow = pl.decision?.action || "";
     const decIntentNow = pl.decision?.utterance_intent || "";
+    const copyStyle = getStyleCopy();
     if (st === "DEMONSTRATE" || st === "GREETING" || st === "EXPLAIN") {
+      setEmmaPresence("prominent");
       setEmmaMood("demo");
       hideProactiveOffer();
     } else if (decActionNow === "correct_pitch" || decActionNow === "highlight_target") {
+      setEmmaPresence("prominent");
       setEmmaMood("mistake", "נתקן יחד");
       if (decActionNow === "highlight_target") {
         showProactiveSlowerOffer("ננסה לאט יותר?");
       }
     } else if (decIntentNow === "hesitation") {
+      setEmmaPresence("prominent");
       setEmmaMood("mistake", "קח את הזמן");
       showProactiveSlowerOffer("רוצה הדגמה איטית?");
     } else if (decActionNow === "advance_after_recovery") {
+      setEmmaPresence("quiet");
       setEmmaMood("happy", "כל הכבוד!");
       hideProactiveOffer();
     } else if (st === "REVIEW") {
+      setEmmaPresence("prominent");
       const mRev = pl.last_guided_metrics;
       const hadErrRev = mRev && Number(mRev.wrong_attempts_count || 0) > 0;
       setEmmaMood(hadErrRev ? "mistake" : "happy");
@@ -2196,10 +2356,22 @@
       if (mRev && !hadErrRev) {
         launchConfettiBurst();
       }
-    } else if (st === "GUIDED_PLAY" || st === "TARGETED_PRACTICE" || st === "READY" || st === "INDEPENDENT_CHECK") {
+    } else if (st === "GUIDED_PLAY" || st === "TARGETED_PRACTICE" || st === "INDEPENDENT_CHECK") {
+      const cursorNow = Number(pl.guided_progress?.cursor || 0);
+      setEmmaPresence(cursorNow > 0 || st === "INDEPENDENT_CHECK" ? "quiet" : "prominent");
+      setEmmaMood("listening", copyStyle.quietListen);
+      if (decActionNow === "advance_silent") {
+        hideProactiveOffer();
+        if (pl.expected_note && cursorNow > 0) {
+          const prevEv = state.piece?.events?.find((e) => e.event_index === (pl.guided_progress?.last_matched_event_index ?? -1));
+          if (prevEv) flashKeyboardCorrect(prevEv.pitch);
+        }
+      }
+    } else if (st === "READY") {
+      setEmmaPresence("prominent");
       setEmmaMood("listening");
-      if (decActionNow === "advance_silent") hideProactiveOffer();
     } else {
+      setEmmaPresence("prominent");
       setEmmaMood("idle");
       hideProactiveOffer();
     }
@@ -2679,6 +2851,7 @@
     els.demoProgressWrap.hidden = false;
     els.demoProgressFill.style.width = "0%";
     els.playbackStateText.textContent = `מנגן הדגמה (${Math.round(state.speed * 100)}%)`;
+    setEmmaPresence("prominent");
     setEmmaMood("demo", "אמה מדגימה…");
     updateTeacherPrompt();
     if (scope) announce(`מתחילה הדגמה: ${scope.title_he}`);
@@ -3164,6 +3337,20 @@
         const dirEn = diff > 0 ? "to the left" : "to the right";
         const fingerEn = expected.fingering ? `, finger ${expected.fingering}` : "";
 
+        // Track recurring transition trouble (e.g. D4 -> E4)
+        const transKey = state.lastMatchedPitch !== null ? `${state.lastMatchedPitch}->${expected.pitch}` : null;
+        let recurringTransMsg = "";
+        if (transKey && state.noteConsecutiveWrong === 1) {
+          state.transitionTroubleCounts[transKey] = (state.transitionTroubleCounts[transKey] || 0) + 1;
+          if (state.transitionTroubleCounts[transKey] >= 2) {
+            const fromHe = hebrewNameForMidi(state.lastMatchedPitch);
+            recurringTransMsg = ` שמתי לב שהמעבר מ־${fromHe} ל־${expected.hebrew_name} חוזר קצת — ניקח אותו בנחת.`;
+          }
+        }
+        const styleCopy = getStyleCopy();
+        state.lastWaitNotePerfMs = performance.now();
+        setEmmaPresence("prominent");
+
         // Progressive Teacher Feedback (Section 5):
         // 1st wrong -> show note & direction + amber stop marker; 2nd wrong -> highlight target key;
         // 3rd+ wrong -> demonstrate THIS note AND all following notes so learner continues smoothly from here!
@@ -3173,7 +3360,7 @@
           setEmmaMood("mistake", "נתקן יחד");
           setFeedback({
             tone: "error",
-            headline: `ניגנת ${playedHe} במקום ${expected.hebrew_name_with_octave} (עצרנו כאן).`,
+            headline: `${styleCopy.mistake(expected.hebrew_name_with_octave)}${recurringTransMsg}`,
             expected: expected.hebrew_name_with_octave,
             played: playedHe,
             action: `זוז ${dirHe} אל ${expected.hebrew_name_with_octave} והמשך מיד הלאה.`,
@@ -3222,10 +3409,14 @@
         ts: onsetS,
         channel: typeof ev.channel === "number" ? ev.channel : null,
       };
+      state.lastMatchedPitch = expected.pitch;
+      state.lastWaitNotePerfMs = performance.now();
+      state.manualHesitationNotedForCursor = -1;
       state.noteConsecutiveWrong = 0;
       state.hintKeyPitch = null;
       state.waitCursor += 1;
       state.waitStreak += 1;
+      flashKeyboardCorrect(ev.pitch);
       updateProgressMetric();
 
       if (state.waitCursor >= scopeNotes.length) {
@@ -3242,29 +3433,40 @@
         updateTeacherPrompt();
         const nextSolfege = solfegeNameForMidi(nextNote.pitch);
         const nextFingerEn = nextNote.fingering ? `, finger ${nextNote.fingering}` : "";
+        const styleCopy = getStyleCopy();
+        // Knowing when NOT to intervene: compact Emma to quiet listening while flowing!
+        setEmmaPresence("quiet");
         if (recovered) {
-          setEmmaMood("happy", "כל הכבוד!");
+          setEmmaMood("happy", "תוקן יפה!");
           hideProactiveOffer();
           setFeedback({
             tone: "success",
             headline: `✓ תוקן! המשך עכשיו אל ${nextNote.hebrew_name_with_octave} והלאה ללא הפסקה.`,
           });
           speakCoachEnglish(`Good — next is ${nextSolfege}, keep going.`);
-        } else if (fullMelody) {
-          setEmmaMood("listening", "אמה מקשיבה…");
-          setFeedback({
-            tone: "neutral",
-            headline: "מנגן את המנגינה המלאה — המשך ברצף.",
-          });
-        } else {
-          setEmmaMood("listening", "אמה מקשיבה…");
+        } else if (state.waitStreak > 0 && state.waitStreak % 5 === 0) {
+          // Silent warm encouragement on a clean streak — zero audio interruption!
+          setEmmaMood("happy", "רצף מעולה ✨");
           setFeedback({
             tone: "success",
-            headline: `✓ נכון! ניגנת ${expected.hebrew_name_with_octave}.`,
+            headline: styleCopy.streak(state.waitStreak),
+            action: `הבא: ${nextNote.hebrew_name}`,
+          });
+        } else if (fullMelody) {
+          setEmmaMood("listening", styleCopy.quietListen);
+          setFeedback({
+            tone: "neutral",
+            headline: "מנגן את המנגינה המלאה — אמה מקשיבה לך.",
+          });
+        } else {
+          setEmmaMood("listening", styleCopy.quietListen);
+          setFeedback({
+            tone: "success",
+            headline: `✓ ${expected.hebrew_name_with_octave}`,
             action: `הבא: ${nextNote.hebrew_name}`,
           });
           const isIntroStep = state.currentStepId === "step_single_note" || state.currentStepId === "step_short_seq";
-          if (isIntroStep) {
+          if (isIntroStep && state.waitCursor <= 2) {
             speakCoachEnglish(`Good! Next, ${nextSolfege}${nextFingerEn}.`);
           }
         }
@@ -3552,6 +3754,25 @@
         const curIdx = steps.findIndex((s) => s.step_id === state.currentStepId);
         const hasNextStep = state.selectedCatalogPieceId === "mary_had_a_little_lamb_c_major_rh" && curIdx >= 0 && curIdx + 1 < steps.length;
         const hadMistakes = state.waitWrongCount > 0;
+        const scopeKey = `${state.selectedCatalogPieceId}:${state.currentStepId}:${state.selectedPhraseIndex}`;
+        const prevAcc = state.lastScopeAccuracy[scopeKey];
+        const improvedMsg =
+          typeof prevAcc === "number" && firstPassPct > prevAcc + 2
+            ? ` · שיפור מהניסיון הקודם (מ־${prevAcc}% ל־${firstPassPct}%)!`
+            : "";
+        state.lastScopeAccuracy[scopeKey] = firstPassPct;
+
+        // Detect rushing (playing significantly faster than piece tempo with errors)
+        let rushingHint = "";
+        if (hadMistakes && state.recordedNotes.length >= 4 && state.piece) {
+          const spanS = state.recordedNotes[state.recordedNotes.length - 1].onset_s - state.recordedNotes[0].onset_s;
+          const expectedSpanS = (60.0 / (state.piece.tempo_bpm * state.speed)) * Math.max(1, nTotal - 1);
+          if (spanS > 0.2 && spanS < expectedSpanS * 0.6) {
+            rushingHint = " נראה שניגנת קצת מהר מדי — נאט מעט בקצב רגוע.";
+          }
+        }
+
+        setEmmaPresence("prominent");
         if (hadMistakes) {
           state.lastSummary.statusLabel = "נדרש ביצוע נקי";
           state.lastSummary.tone = "warning";
@@ -3572,11 +3793,11 @@
           setFeedback({
             tone: "warning",
             headline: barSummaryHe
-              ? `${barSummaryHe}${whereHe ? ` (${whereHe})` : ""}`
+              ? `${barSummaryHe}${improvedMsg}${whereHe ? ` (${whereHe})` : ""}`
               : whereHe
-                ? `טעות ב־${whereHe} — חוזרים על המקטע עד לביצוע נקי.`
-                : `סיימת עם ${state.waitWrongCount} טעויות (${firstPassPct}%) — חוזרים על המקטע עד לביצוע נקי.`,
-            action: "הטעות מסומנת בכתום בחמשה. נתחיל שוב מיד לביצוע נקי…",
+                ? `טעות ב־${whereHe}${improvedMsg} — חוזרים על המקטע עד לביצוע נקי.`
+                : `סיימת עם ${state.waitWrongCount} טעויות (${firstPassPct}%)${improvedMsg} — חוזרים על המקטע עד לביצוע נקי.`,
+            action: `הטעות מסומנת בכתום בחמשה.${rushingHint} נתחיל שוב מיד לביצוע נקי…`,
           });
           speakCoachEnglish(`Almost clean, with a slip on ${whereEn}. Let's play this section once more cleanly before moving on.`);
           announce("חוזרים על המקטע עד לביצוע נקי");
@@ -3592,17 +3813,18 @@
         const scopeOpts = getScopeOptions();
         const hasNextPhrase = !hasNextStep && state.selectedPhraseIndex > 0 && state.selectedPhraseIndex + 1 < scopeOpts.length;
         const cleanBarSummary = buildMeasureSummaryHe([]);
+        const styleCopy = getStyleCopy();
         setEmmaMood("happy", "כל הכבוד!");
         hideProactiveOffer();
         launchConfettiBurst();
         setFeedback({
           tone: "success",
-          headline: cleanBarSummary || `✓ הושלם נקי! דיוק פעם ראשונה: ${firstPassPct}% (${firstPassCorrect}/${nTotal})`,
+          headline: `${cleanBarSummary || styleCopy.success}${improvedMsg}`,
           action: hasNextStep
             ? "עוברים אוטומטית לשלב הבא…"
             : hasNextPhrase
               ? "עוברים אוטומטית למשפט הבא…"
-              : "כל הכבוד! סיימת את המקטע נקי — אפשר לנגן שוב מיד או לבחור שיר אחר.",
+              : `${styleCopy.success} אפשר לנגן שוב מיד או לבחור שיר אחר.`,
         });
         announce("השלב הושלם בהצלחה");
         if (hasNextStep) {
@@ -4382,17 +4604,77 @@
       els.btnPlNextUnit.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "next_unit" }));
     }
 
-    // Hesitation check (1s poll; fires ONLY when Private Lesson is waiting for learner input & audio is idle!)
+    // Hesitation check (1s poll; fires for Private Lesson AND gently for manual wait_for_note!)
     if (hesitationIntervalId) window.clearInterval(hesitationIntervalId);
     hesitationIntervalId = window.setInterval(() => {
-      if (!state.privateLessonActive || !state.privateLessonState) return;
-      const st = state.privateLessonState.state;
-      const coord = getTeacherAudio();
-      if (coord && coord.isBusy) return;
-      if (st === "READY" || st === "GUIDED_PLAY" || st === "TARGETED_PRACTICE") {
-        sendPrivateLessonEvent({ event_type: "hesitation_tick" });
+      if (state.privateLessonActive && state.privateLessonState) {
+        const st = state.privateLessonState.state;
+        const coord = getTeacherAudio();
+        if (coord && coord.isBusy) return;
+        if (st === "READY" || st === "GUIDED_PLAY" || st === "TARGETED_PRACTICE") {
+          sendPrivateLessonEvent({ event_type: "hesitation_tick" });
+        }
+        return;
+      }
+      // Gentle non-intrusive hesitation check in manual wait_for_note (>7.5s pause mid-phrase)
+      if (
+        state.mode === "wait_for_note" &&
+        state.practiceActive &&
+        !state.isPlaying &&
+        state.waitCursor > 0 &&
+        state.lastWaitNotePerfMs > 0 &&
+        state.manualHesitationNotedForCursor !== state.waitCursor &&
+        performance.now() - state.lastWaitNotePerfMs > 7500
+      ) {
+        const expected = getScopeNotes()[state.waitCursor];
+        if (expected) {
+          state.manualHesitationNotedForCursor = state.waitCursor;
+          setEmmaPresence("prominent");
+          setEmmaMood("mistake", "קח את הזמן");
+          showProactiveSlowerOffer("רוצה לשמוע הדגמה איטית?");
+          setFeedback({
+            tone: "neutral",
+            headline: `קח את הזמן — התו הבא הוא ${expected.hebrew_name_with_octave}.`,
+            action: "אפשר להמשיך מתי שנוח, או לבקש מאמה הדגמה איטית.",
+          });
+        }
       }
     }, 1000);
+
+    // Keyboard 3-Mode Display (הדרכה / משוב / ללא מקלדת)
+    document.querySelectorAll(".kbd-display-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setKeyboardDisplayMode(btn.dataset.kbdDisplay));
+    });
+    if (els.btnShowKeyboardAgain) {
+      els.btnShowKeyboardAgain.addEventListener("click", () => setKeyboardDisplayMode("guide"));
+    }
+
+    // Focused vs Full Staff View Toggle
+    document.querySelectorAll(".staff-view-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setStaffViewMode(btn.dataset.staffView));
+    });
+
+    // Learning Style Choice Buttons (Emma first-meet card + More menu)
+    document.querySelectorAll(".style-choice-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        closePopover(els.moreOptionsPopover);
+        setLearningStyle(btn.dataset.learningStyle, { fromUser: true });
+      });
+    });
+
+    // 4-Group Popover shortcuts to MIDI / Settings Drawer
+    if (els.btnPopoverOpenMidi) {
+      els.btnPopoverOpenMidi.addEventListener("click", () => {
+        closePopover(els.moreOptionsPopover);
+        openDrawer(els.settingsDrawer, els.btnOpenSettings, els.midiDeviceSelect);
+      });
+    }
+    if (els.btnPopoverOpenSettings) {
+      els.btnPopoverOpenSettings.addEventListener("click", () => {
+        closePopover(els.moreOptionsPopover);
+        openDrawer(els.settingsDrawer, els.btnOpenSettings, els.btnCloseSettings);
+      });
+    }
 
     document.querySelectorAll(".mode-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -4609,7 +4891,15 @@
     if (metaCs) metaCs.content = state.theme === "dark" ? "dark" : "light";
     if (els.themeSelect) els.themeSelect.value = state.theme;
     document.documentElement.dataset.reducedMotion = String(state.reducedMotion);
+    setEmmaPresence("prominent");
     setEmmaMood("idle");
+    setKeyboardDisplayMode(state.keyboardDisplayMode);
+    setStaffViewMode(state.staffViewMode);
+    if (state.learningStyle) {
+      setLearningStyle(state.learningStyle, { fromUser: false });
+    } else if (els.emmaStylePicker) {
+      els.emmaStylePicker.hidden = false;
+    }
     updateToggleVisual(els.btnHebrewNames, state.showHebrewNames);
     updateToggleVisual(els.btnFingering, state.showFingering);
     updateToggleVisual(els.btnReducedMotion, state.reducedMotion);

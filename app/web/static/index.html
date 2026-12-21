@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=Rubik:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="/static/app.css?v=22">
+  <link rel="stylesheet" href="/static/app.css?v=23">
 </head>
 <body>
   <a href="#main-content" class="skip-link visually-hidden">דלג לאזור הנגינה</a>
@@ -132,14 +132,15 @@
   <main id="main-content" tabindex="-1" class="lesson-workspace">
     <div id="status-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- Clean Progress Dots / Step Bar (Above the Stage) -->
+    <!-- Personal Musical Journey + Clickable Step Dots + Single Difficulty Selector -->
     <section
       class="lesson-progress-strip"
-      aria-label="התקדמות בשיעור"
-      data-explain-title="Lesson Progress Bar"
-      data-explain="Shows your current step and measure progress. Click any dot to jump directly to that step."
+      aria-label="המסע המוזיקלי שלי"
+      data-explain-title="My Musical Journey"
+      data-explain="Shows your personal musical milestone and lets you jump to any lesson step or adjust guidance level."
     >
       <div class="progress-strip-meta">
+        <span id="journey-milestone-pill" class="journey-milestone-pill">🎹 הכרתי את הקלידים</span>
         <span id="step-counter-text" class="step-counter-label">שלב 1 מתוך 8</span>
         <span class="dot-sep" aria-hidden="true">·</span>
         <span id="active-phrase-chip" class="active-phrase-label">כל הקטע</span>
@@ -156,16 +157,16 @@
     <section class="teaching-stage" aria-label="אזור הלימוד והנגינה">
       <div id="stage-play-view" class="stage-play-view">
 
-        <!-- Warm Human Teacher Card: Emma Portrait + Speech Bubble + Proactive Chips -->
-        <aside id="emma-studio-card" class="emma-studio-card" data-mood="idle" aria-live="polite">
+        <!-- Warm Human Teacher Card: Two-Level Presence (prominent while guiding, quiet while playing) -->
+        <aside id="emma-studio-card" class="emma-studio-card" data-mood="idle" data-presence="prominent" aria-live="polite">
           <div class="emma-avatar-wrap">
             <div class="emma-avatar-ring" id="emma-avatar-ring">
               <img
                 src="/static/emma-avatar.jpg"
                 alt="אמה — המורה האישית שלך לאורגן"
                 class="emma-avatar-img"
-                width="82"
-                height="82"
+                width="88"
+                height="88"
               >
               <span class="emma-mood-badge" id="emma-mood-badge" aria-hidden="true">♪</span>
             </div>
@@ -178,8 +179,8 @@
           <div class="emma-bubble-col">
             <div class="emma-speech-bubble" id="emma-speech-bubble">
               <div class="emma-bubble-primary" id="teacher-prompt" data-mode="wait_for_note">
-                <strong id="teacher-prompt-main" class="teacher-prompt-main">שלום! אני אמה. לחץ ״נגן״ או נגן את התו המסומן בחמשה.</strong>
-                <span id="teacher-prompt-sub" class="teacher-prompt-sub">אפשר לנגן באורגן MIDI או במקלדת הווירטואלית למטה</span>
+                <strong id="teacher-prompt-main" class="teacher-prompt-main">בוא ננגן ביחד! אני אמה — לחץ ״נגן״ או נגן את התו המסומן בחמשה.</strong>
+                <span id="teacher-prompt-sub" class="teacher-prompt-sub">אני מקשיבה בקצב שלך — אפשר לנגן באורגן MIDI או במקלדת למטה</span>
                 <div id="demo-progress-wrap" class="demo-progress-wrap" hidden aria-label="התקדמות הדגמה">
                   <div id="demo-progress-fill" class="demo-progress-fill"></div>
                 </div>
@@ -187,12 +188,22 @@
 
               <!-- Private Lesson live caption (unified warm Hebrew + subtle status) -->
               <div id="private-lesson-bar" class="private-lesson-bubble-body" hidden>
-                <p id="pl-caption" class="pl-caption">שלום! אני אמה. נלמד יחד את המנגינה משפט אחרי משפט.</p>
+                <p id="pl-caption" class="pl-caption">בוא ננגן ביחד! נלמד את המנגינה משפט אחרי משפט, בקצב שלך.</p>
                 <span id="pl-hint-pill" class="visually-hidden">הדרכה מלאה</span>
+              </div>
+
+              <!-- First-meet non-blocking Learning Style Choice ("איך הכי נוח לך ללמוד?") -->
+              <div id="emma-style-picker" class="emma-style-picker" hidden>
+                <span class="emma-style-question">איך הכי נוח לך ללמוד?</span>
+                <div class="emma-style-options" role="group" aria-label="בחירת סגנון לימוד">
+                  <button type="button" class="style-choice-btn" data-learning-style="playful">🎮 דרך אתגרים ומשחקים</button>
+                  <button type="button" class="style-choice-btn" data-learning-style="songs">🎵 דרך שירים שאני אוהב</button>
+                  <button type="button" class="style-choice-btn" data-learning-style="structured">🎹 בצורה מסודרת, צעד אחר צעד</button>
+                </div>
               </div>
             </div>
 
-            <!-- Proactive Context Chips (only 2-3 relevant suggestions, never a cluttered wall of 10 buttons!) -->
+            <!-- Proactive Context Chips (only 2-3 relevant suggestions, never a cluttered wall!) -->
             <div class="emma-chips-row">
               <button
                 type="button"
@@ -232,24 +243,41 @@
           <div class="staff-stage-bar">
             <span class="staff-meta-tiny" id="staff-meta-chip">4/4 · מפתח סול · יד ימין</span>
             <div id="staff-phrase-pills" class="staff-phrase-pills" role="group" aria-label="בחירת משפט מהירה"></div>
-            <div class="staff-marker-mode-bar">
-              <span class="keyboard-mode-label">סימון על התווים:</span>
-              <div class="keyboard-mode-toggle" role="group" aria-label="מצב סימון תו על התווים ובפסנתר">
+            <div class="staff-view-controls">
+              <div class="keyboard-mode-toggle" role="group" aria-label="תצוגת תווים ממוקדת או מלאה">
+                <button
+                  type="button"
+                  id="btn-staff-view-focused"
+                  class="staff-view-btn"
+                  data-staff-view="focused"
+                  aria-pressed="true"
+                  title="מציג את המשפט הנוכחי והבא כדי שלא תאבד מקום"
+                >ממוקדת</button>
+                <button
+                  type="button"
+                  id="btn-staff-view-full"
+                  class="staff-view-btn"
+                  data-staff-view="full"
+                  aria-pressed="false"
+                  title="מציג את כל התיבות של השיר יחד"
+                >כל השיר</button>
+              </div>
+              <div class="keyboard-mode-toggle" role="group" aria-label="מצב סימון תו על התווים">
                 <button
                   type="button"
                   id="btn-kbd-mode-upcoming"
                   class="kbd-mode-btn"
                   data-kbd-mode="upcoming"
                   aria-pressed="true"
-                  title="מסמן על התווים ובפסנתר את התו הבא שצריך לנגן (ברירת מחדל)"
-                >התו העתידי</button>
+                  title="מסמן על התווים את התו הבא שצריך לנגן (ברירת מחדל)"
+                >התו הבא</button>
                 <button
                   type="button"
                   id="btn-kbd-mode-current"
                   class="kbd-mode-btn"
                   data-kbd-mode="current"
                   aria-pressed="false"
-                  title="מסמן על התווים ובפסנתר את התו הנוכחי שניגנת"
+                  title="מסמן על התווים את התו הנוכחי שניגנת"
                 >התו הנוכחי</button>
               </div>
             </div>
@@ -278,14 +306,34 @@
           </div>
         </div>
 
-        <!-- Hero Full-Width Virtual Keyboard (C4..C5, Strictly LTR) -->
+        <!-- Hero Interactive Virtual Keyboard (3 Modes: Guide / Feedback / Hidden) -->
         <div
+          id="keyboard-stage"
           class="keyboard-stage"
-          data-explain-title="Virtual Keyboard (C4 to C5)"
-          data-explain="Full-width interactive keyboard from Middle Do to High Do. The next key glows with its finger number right on the key."
+          data-kbd-display="guide"
+          data-explain-title="Interactive Virtual Keyboard (C4 to C5)"
+          data-explain="Interactive keyboard with 3 modes: Guide (next key in orange), Feedback (lights blue/green when played), or Hidden (read notation directly)."
         >
+          <div class="keyboard-stage-header">
+            <div class="keyboard-color-legend" aria-label="מקרא צבעי מקלדת">
+              <span class="legend-item"><span class="legend-dot dot-next" aria-hidden="true"></span>התו הבא</span>
+              <span class="legend-item"><span class="legend-dot dot-pressed" aria-hidden="true"></span>נלחץ כרגע</span>
+              <span class="legend-item"><span class="legend-dot dot-correct" aria-hidden="true"></span>נוגן נכון</span>
+            </div>
+            <div class="keyboard-mode-toggle" role="group" aria-label="מצב תצוגת מקלדת">
+              <button type="button" class="kbd-display-btn" data-kbd-display="guide" aria-pressed="true" title="הקליד הבא מואר בכתום עם מספר אצבע">הדרכה</button>
+              <button type="button" class="kbd-display-btn" data-kbd-display="feedback" aria-pressed="false" title="ללא רמז מוקדם — מציג רק את הקליד שנלחץ באורגן">משוב</button>
+              <button type="button" class="kbd-display-btn" data-kbd-display="hidden" aria-pressed="false" title="הסתר מקלדת לקריאת תווים עצמאית">ללא מקלדת</button>
+            </div>
+          </div>
+
           <div id="keyboard-viewport" class="keyboard-viewport" dir="ltr">
             <div id="virtual-keyboard" class="virtual-keyboard" role="group" aria-label="מקלדת וירטואלית מדו 4 עד דו 5"></div>
+          </div>
+
+          <div id="keyboard-hidden-bar" class="keyboard-hidden-bar" hidden>
+            <span>🎼 מצב קריאת תווים בלבד (מקלדת מוסתרת)</span>
+            <button type="button" id="btn-show-keyboard-again" class="emma-chip emma-chip-soft">🎹 הצג מקלדת</button>
           </div>
         </div>
       </div>
@@ -403,67 +451,79 @@
             <span>עוד</span>
           </button>
 
+          <!-- Reorganized 4-Group "עוד" Popover: השיעור שלי · איך מתרגלים? · עזרים · הגדרות -->
           <div id="more-options-popover" class="app-popover app-popover-wide" popover="auto" aria-label="אפשרויות וכלים נוספים">
+            <!-- Group 1: השיעור שלי -->
             <div class="popover-section">
-              <span class="popover-label">עזרי שיעור (אמה)</span>
-              <div class="popover-grid-2">
-                <button type="button" id="btn-pl-slower" class="popover-chip-btn">🐢 הדגמה איטית</button>
-                <button type="button" id="btn-pl-explain" class="popover-chip-btn">❓ הסבר שוב</button>
-                <button type="button" id="btn-pl-finger" class="popover-chip-btn">☝ איזו אצבע?</button>
-                <button type="button" id="btn-pl-challenge" class="popover-chip-btn">⚡ אתגר / פחות רמזים</button>
-                <button type="button" id="btn-pl-pulse" class="popover-chip-btn">🥁 אימון קצב</button>
+              <span class="popover-label">🎹 השיעור שלי</span>
+              <div id="practice-action-row" class="popover-grid-2">
+                <button type="button" id="btn-practice-start" class="popover-chip-btn">▶ התחלה מחדש</button>
+                <button type="button" id="btn-practice-finish" class="popover-chip-btn" disabled>✓ סיים ובדוק</button>
+                <button type="button" id="btn-step-prev" class="popover-chip-btn">→ שלב קודם</button>
+                <button type="button" id="btn-step-next" class="popover-chip-btn">שלב הבא ←</button>
+                <button type="button" id="btn-prev-phrase" class="popover-chip-btn">מקטע קודם</button>
+                <button type="button" id="btn-next-phrase" class="popover-chip-btn">מקטע הבא</button>
                 <button type="button" id="btn-pl-skip" class="popover-chip-btn">⏭ דלג משפט</button>
-                <button type="button" id="btn-pl-stop" class="popover-chip-btn popover-chip-danger">■ סיים שיעור</button>
-                <button type="button" id="btn-explain-mode" class="popover-chip-btn" aria-pressed="false">💬 מצב הסבר (EN)</button>
+                <button type="button" id="btn-practice-reset" class="popover-chip-btn">↺ אפס ניסיון</button>
+                <button type="button" id="btn-coach-skip" class="popover-chip-btn">⏭ דלג שלב</button>
+                <button type="button" id="btn-pl-stop" class="popover-chip-btn popover-chip-danger">■ סיים שיעור אמה</button>
               </div>
+              <div id="phrase-buttons" class="phrase-buttons-compact"></div>
             </div>
 
             <hr class="popover-sep">
 
+            <!-- Group 2: איך מתרגלים? -->
             <div class="popover-section">
-              <span class="popover-label">מצב תרגול</span>
+              <span class="popover-label">🎯 איך מתרגלים?</span>
               <div class="popover-grid-2" role="group" aria-label="מצבי תרגול">
                 <button type="button" class="popover-chip-btn mode-btn" data-mode="wait_for_note" aria-current="true">🎹 לימוד (המתנה לתו)</button>
-                <button type="button" class="popover-chip-btn mode-btn" data-mode="demo" aria-current="false">▶ הדגמה</button>
-                <button type="button" class="popover-chip-btn mode-btn" data-mode="independent_test" aria-current="false">✓ מבחן עצמאי</button>
-                <button type="button" class="popover-chip-btn mode-btn" data-mode="summary" aria-current="false">📊 סיכום</button>
+                <button type="button" class="popover-chip-btn mode-btn" data-mode="rhythm_practice" aria-current="false">🥁 תרגול בקצב</button>
                 <button type="button" class="popover-chip-btn mode-btn" data-mode="free_practice" aria-current="false">🎵 תרגול חופשי</button>
-                <button type="button" class="popover-chip-btn mode-btn" data-mode="rhythm_practice" aria-current="false">🥁 תרגול קצב</button>
+                <button type="button" class="popover-chip-btn mode-btn" data-mode="independent_test" aria-current="false">✓ מבחן עצמי</button>
+                <button type="button" class="popover-chip-btn mode-btn" data-mode="demo" aria-current="false">▶ הדגמה בלבד</button>
+                <button type="button" class="popover-chip-btn mode-btn" data-mode="summary" aria-current="false">📊 סיכום ביצוע</button>
                 <button type="button" class="popover-chip-btn mode-btn" data-mode="retention_check" aria-current="false">🔔 מבחן שימור</button>
                 <button type="button" id="btn-open-diagnosis" class="popover-chip-btn">🎯 אבחון קצר</button>
+                <button type="button" id="btn-pl-pulse" class="popover-chip-btn">🥁 אימון קצב עם אמה</button>
+                <button type="button" id="btn-pl-challenge" class="popover-chip-btn">⚡ אתגר / פחות רמזים</button>
               </div>
             </div>
 
             <hr class="popover-sep">
 
+            <!-- Group 3: עזרים -->
             <div class="popover-section">
-              <span class="popover-label">פקדי תרגול ורמזים</span>
-              <div id="practice-action-row" class="popover-grid-2">
-                <button type="button" id="btn-practice-start" class="popover-chip-btn">▶ התחל תרגול מחדש</button>
-                <button type="button" id="btn-practice-finish" class="popover-chip-btn" disabled>✓ סיים ובדוק</button>
-                <button type="button" id="btn-practice-reset" class="popover-chip-btn">↺ אפס ניסיון</button>
-                <button type="button" id="btn-coach-voice" class="popover-chip-btn btn-toggle" aria-pressed="true"><span class="toggle-dot" aria-hidden="true">●</span> 🎙 קול מורה</button>
-                <button type="button" id="btn-coach-skip" class="popover-chip-btn">⏭ דלג שלב</button>
-                <button type="button" id="btn-play-slow" class="popover-chip-btn">🐢 הדגמה 60%</button>
+              <span class="popover-label">🎵 עזרים</span>
+              <div class="popover-grid-2">
+                <button type="button" id="btn-metronome" class="popover-chip-btn btn-toggle" aria-pressed="false">
+                  <span class="toggle-dot" aria-hidden="true">○</span> מטרונום
+                </button>
+                <button type="button" id="btn-play-slow" class="popover-chip-btn">🐢 שמיעת התווים (60%)</button>
+                <button type="button" id="btn-pl-slower" class="popover-chip-btn">🐢 הדגמה איטית (אמה)</button>
+                <button type="button" id="btn-pl-explain" class="popover-chip-btn">❓ הסבר שוב</button>
+                <button type="button" id="btn-pl-finger" class="popover-chip-btn">☝ איזו אצבע?</button>
                 <button type="button" id="btn-stop" class="popover-chip-btn popover-chip-danger" disabled>■ עצור נגינה</button>
               </div>
-            </div>
 
-            <div class="popover-section" id="hint-group">
-              <span class="popover-label">רמז ממוקד (<span id="hint-counter-badge">0</span> בשימוש)</span>
-              <div class="popover-grid-2" id="hints-popover">
-                <button type="button" class="popover-chip-btn hint-btn" data-hint="show_note_name">💡 שם תו (+1)</button>
-                <button type="button" class="popover-chip-btn hint-btn" data-hint="highlight_key_or_note">★ הדגש קליד (+1)</button>
-                <button type="button" class="popover-chip-btn hint-btn" data-hint="replay_note_or_phrase">🔊 השמע תו (+1)</button>
-                <button type="button" class="popover-chip-btn hint-btn" data-hint="extra_full_demo">🎵 הדגמה מלאה (+1)</button>
+              <div id="hint-group" class="popover-sub-group">
+                <span class="popover-sub-label">רמזים ממוקדים (<span id="hint-counter-badge">0</span> בשימוש)</span>
+                <div class="popover-grid-2" id="hints-popover">
+                  <button type="button" class="popover-chip-btn hint-btn" data-hint="show_note_name">💡 שם תו (+1)</button>
+                  <button type="button" class="popover-chip-btn hint-btn" data-hint="highlight_key_or_note">★ הדגש קליד (+1)</button>
+                  <button type="button" class="popover-chip-btn hint-btn" data-hint="replay_note_or_phrase">🔊 השמע תו (+1)</button>
+                  <button type="button" class="popover-chip-btn hint-btn" data-hint="extra_full_demo">🎵 הדגמה מלאה (+1)</button>
+                </div>
               </div>
             </div>
 
             <hr class="popover-sep">
 
+            <!-- Group 4: הגדרות -->
             <div class="popover-section">
-              <label for="speed-select" class="popover-label">מהירות ומתרונום (<strong id="effective-bpm-text" dir="ltr">80 BPM</strong>)</label>
+              <span class="popover-label">⚙️ הגדרות</span>
               <div class="popover-row">
+                <label for="speed-select" class="popover-sub-label">מהירות (<strong id="effective-bpm-text" dir="ltr">80 BPM</strong>):</label>
                 <select id="speed-select" class="control-select">
                   <option value="0.5">50% — איטי מאוד</option>
                   <option value="0.6">60% — איטי</option>
@@ -472,21 +532,23 @@
                   <option value="1" selected>100% — קצב מקור</option>
                   <option value="1.15">115% — זריז</option>
                 </select>
-                <button type="button" id="btn-metronome" class="popover-chip-btn btn-toggle" aria-pressed="false">
-                  <span class="toggle-dot" aria-hidden="true">○</span> מטרונום
-                </button>
               </div>
-            </div>
 
-            <div class="popover-section">
-              <span class="popover-label">ניווט מקטעים ושלבים</span>
-              <div class="popover-row">
-                <button type="button" id="btn-step-prev" class="popover-chip-btn">→ שלב קודם</button>
-                <button type="button" id="btn-step-next" class="popover-chip-btn">שלב הבא ←</button>
-                <button type="button" id="btn-prev-phrase" class="popover-chip-btn">מקטע קודם</button>
-                <button type="button" id="btn-next-phrase" class="popover-chip-btn">מקטע הבא</button>
+              <div class="popover-sub-group">
+                <span class="popover-sub-label">סגנון לימוד עם אמה:</span>
+                <div class="popover-grid-3" role="group" aria-label="סגנון לימוד">
+                  <button type="button" class="popover-chip-btn style-choice-btn" data-learning-style="playful">🎮 אתגרים</button>
+                  <button type="button" class="popover-chip-btn style-choice-btn" data-learning-style="songs">🎵 שירים</button>
+                  <button type="button" class="popover-chip-btn style-choice-btn" data-learning-style="structured">🎹 מסודר</button>
+                </div>
               </div>
-              <div id="phrase-buttons" class="phrase-buttons-compact"></div>
+
+              <div class="popover-grid-2">
+                <button type="button" id="btn-coach-voice" class="popover-chip-btn btn-toggle" aria-pressed="true"><span class="toggle-dot" aria-hidden="true">●</span> 🎙 קול אמה</button>
+                <button type="button" id="btn-explain-mode" class="popover-chip-btn" aria-pressed="false">💬 מצב הסבר (EN)</button>
+                <button type="button" id="btn-popover-open-midi" class="popover-chip-btn">🔌 חיבור MIDI</button>
+                <button type="button" id="btn-popover-open-settings" class="popover-chip-btn">🎨 העדפות תצוגה</button>
+              </div>
             </div>
 
             <!-- Compatibility hidden energy hooks for adaptation layer -->
@@ -807,9 +869,9 @@
   </dialog>
 
   <script src="/static/vendor/vexflow.js"></script>
-  <script src="/static/teacher_audio.js?v=22"></script>
-  <script src="/static/teacher_voice.js?v=22"></script>
-  <script src="/static/app.js?v=22"></script>
+  <script src="/static/teacher_audio.js?v=23"></script>
+  <script src="/static/teacher_voice.js?v=23"></script>
+  <script src="/static/app.js?v=23"></script>
   <script src="/static/face-status.js?v=1"></script>
 </body>
 </html>

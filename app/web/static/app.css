@@ -459,17 +459,47 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
-   Main Workspace Container
+   Main Workspace Container (Centered & Balanced — Zero Empty Side Columns)
    --------------------------------------------------------------------------- */
 .lesson-workspace {
   flex: 1 1 auto;
   width: 100%;
-  max-width: 1180px;
+  max-width: 1040px;
   margin: 0 auto;
   padding: 12px 18px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* Subtle Style Personality Tints (Playful / Songs / Structured) */
+[data-learning-style="playful"] {
+  --primary: #0D9488;
+  --accent-warm: #F97316;
+}
+
+[data-learning-style="songs"] {
+  --primary: #0F766E;
+  --accent-warm: #D97706;
+}
+
+[data-learning-style="structured"] {
+  --primary: #115E59;
+  --accent-warm: #EA580C;
+}
+
+/* Personal Musical Journey Pill */
+.journey-milestone-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.94rem;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 /* ---------------------------------------------------------------------------
@@ -518,7 +548,8 @@ body {
   max-width: 440px;
 }
 
-.step-seg {
+.step-seg,
+.step-seg-btn {
   flex: 1 1 0;
   height: 28px;
   border: 1.5px solid transparent;
@@ -535,17 +566,21 @@ body {
   transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
 }
 
-.step-seg:hover {
+.step-seg:hover,
+.step-seg-btn:hover {
   border-color: var(--primary);
 }
 
-.step-seg[data-state="done"] {
+.step-seg[data-state="done"],
+.step-seg-btn[data-stage="mastered"],
+.step-seg-btn[data-stage="retained"] {
   background: var(--success-bg);
   border-color: var(--success-border);
   color: var(--success);
 }
 
-.step-seg[data-state="active"] {
+.step-seg[data-state="active"],
+.step-seg-btn[aria-current="true"] {
   background: var(--primary);
   color: var(--primary-text);
   box-shadow: 0 3px 10px rgba(15, 118, 110, 0.28);
@@ -602,7 +637,7 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
-   Human Teacher Card: Emma Portrait + Speech Bubble + Proactive Chips
+   Human Teacher Card: Two-Level Presence (Prominent vs Quiet Listening)
    --------------------------------------------------------------------------- */
 .emma-studio-card {
   display: flex;
@@ -613,6 +648,111 @@ body {
   border: 1.5px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
+  transition: padding 0.22s ease, gap 0.22s ease, border-color 0.22s ease;
+}
+
+/* Quiet Listening Level: Emma steps back gracefully while learner plays! */
+.emma-studio-card[data-presence="quiet"] {
+  padding: 8px 16px;
+  gap: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.emma-studio-card[data-presence="quiet"] .emma-avatar-wrap {
+  flex-direction: row;
+  gap: 10px;
+}
+
+.emma-studio-card[data-presence="quiet"] .emma-avatar-ring {
+  width: 50px;
+  height: 50px;
+  padding: 2px;
+}
+
+.emma-studio-card[data-presence="quiet"] .emma-mood-badge {
+  width: 20px;
+  height: 20px;
+  font-size: 0.72rem;
+}
+
+.emma-studio-card[data-presence="quiet"] .emma-speech-bubble {
+  padding: 7px 14px;
+  border-radius: 14px;
+}
+
+.emma-studio-card[data-presence="quiet"] .emma-speech-bubble::before {
+  top: 12px;
+  width: 12px;
+  height: 12px;
+  right: -7px;
+}
+
+.emma-studio-card[data-presence="quiet"] .teacher-prompt-main,
+.emma-studio-card[data-presence="quiet"] .pl-caption {
+  font-size: 1.04rem;
+}
+
+.emma-studio-card[data-presence="quiet"] .teacher-prompt-sub {
+  display: none;
+}
+
+.emma-studio-card[data-presence="quiet"] .emma-chips-row {
+  gap: 6px;
+}
+
+.emma-studio-card[data-presence="quiet"] .emma-chip {
+  min-height: 32px;
+  padding: 4px 11px;
+  font-size: 0.86rem;
+}
+
+/* First-Meet Learning Style Picker inside Emma's bubble */
+.emma-style-picker {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.emma-style-question {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.emma-style-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.style-choice-btn {
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  min-height: 36px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.style-choice-btn:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.style-choice-btn[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
 }
 
 .emma-avatar-wrap {
@@ -625,13 +765,13 @@ body {
 
 .emma-avatar-ring {
   position: relative;
-  width: 86px;
-  height: 86px;
+  width: 90px;
+  height: 90px;
   border-radius: 50%;
   padding: 3px;
   background: linear-gradient(135deg, var(--primary) 0%, #F59E0B 100%);
   box-shadow: 0 6px 18px rgba(15, 118, 110, 0.22);
-  transition: transform 0.22s ease, box-shadow 0.22s ease;
+  transition: width 0.22s ease, height 0.22s ease, transform 0.22s ease, box-shadow 0.22s ease;
 }
 
 .emma-avatar-img {
@@ -979,31 +1119,18 @@ body {
   color: var(--primary-text);
 }
 
-.staff-marker-mode-bar {
+.staff-view-controls {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.keyboard-mode-label {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--text-muted);
-}
-
-.keyboard-mode-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 999px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border);
-}
-
-.kbd-mode-btn {
+.staff-view-btn,
+.kbd-mode-btn,
+.kbd-display-btn {
   font: inherit;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 700;
   border: none;
   border-radius: 999px;
@@ -1011,9 +1138,12 @@ body {
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.kbd-mode-btn[aria-pressed="true"] {
+.staff-view-btn[aria-pressed="true"],
+.kbd-mode-btn[aria-pressed="true"],
+.kbd-display-btn[aria-pressed="true"] {
   background: var(--surface);
   color: var(--primary);
   box-shadow: var(--shadow-sm);
@@ -1129,155 +1259,277 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
-   Hero Full-Width Virtual Keyboard (Directly Below Sheet Music)
+   Hero Interactive Virtual Keyboard (Proper Proportions, Zero Scrollbar, 3 Colors)
+   🟢 Green: Played Correctly | 🟠 Orange: Next Target | 🔵 Blue: Pressed Live
    --------------------------------------------------------------------------- */
+.keyboard-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+}
+
 .keyboard-stage {
   background: var(--surface);
   border: 1.5px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 14px 16px 16px;
+  padding: 12px 16px 16px;
   box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.keyboard-stage[data-kbd-display="hidden"] {
+  padding: 10px 16px;
+}
+
+.keyboard-stage-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.keyboard-color-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.dot-next {
+  background: #EA580C;
+  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.22);
+}
+
+.dot-pressed {
+  background: #2563EB;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22);
+}
+
+.dot-correct {
+  background: #15803D;
+  box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.22);
+}
+
+.keyboard-hidden-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-muted);
 }
 
 .keyboard-viewport {
   width: 100%;
-  overflow-x: auto;
+  overflow: hidden;
+  padding: 4px 2px 6px;
 }
 
 .virtual-keyboard {
   position: relative;
   width: 100%;
-  min-width: 560px;
-  height: 162px;
+  max-width: 880px;
+  margin: 0 auto;
+  height: 168px;
   display: flex;
-  gap: 4px;
+  align-items: stretch;
+  background: #2C221B;
+  border-radius: 10px 10px 14px 14px;
+  padding: 6px 5px 5px;
+  gap: 3px;
+  box-shadow: inset 0 5px 10px rgba(0, 0, 0, 0.35), 0 6px 18px rgba(44, 34, 27, 0.14);
   user-select: none;
   touch-action: manipulation;
 }
 
 .piano-key {
-  position: relative;
   font: inherit;
   cursor: pointer;
-  border-radius: 0 0 12px 12px;
-  transition: transform 0.08s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+  margin: 0;
+  padding: 0;
+  border-radius: 0 0 10px 10px;
+  transition: transform 0.08s ease, background 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
 }
 
-.piano-key.white-key {
+/* White Keys (8 keys spanning 100% cleanly, 12.5% each) */
+.piano-key.white {
+  position: relative;
   flex: 1 1 0;
+  min-width: 0;
   height: 100%;
-  background: linear-gradient(180deg, var(--key-white) 0%, var(--key-white-bottom) 100%);
-  border: 1.5px solid var(--key-white-border);
-  color: var(--text);
+  z-index: 1;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FAF5EC 78%, #EFE6D8 100%);
+  border: 1px solid #C9B9A6;
+  border-top: none;
+  color: #2C221B;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
   padding-bottom: 10px;
   gap: 2px;
-  box-shadow: 0 4px 0 rgba(74, 52, 34, 0.10), inset 0 -3px 6px rgba(74, 52, 34, 0.05);
+  box-shadow: 0 3px 0 #C5B39F, inset 0 -4px 6px rgba(74, 52, 34, 0.06);
 }
 
-.piano-key.white-key:hover {
-  background: linear-gradient(180deg, #FFFFFF 0%, #FAF2E6 100%);
+.piano-key.white:hover {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFF7EB 100%);
 }
 
-.piano-key.white-key.is-target {
-  background: linear-gradient(180deg, #E6FFFA 0%, var(--key-target-fill) 100%);
-  border: 2.5px solid var(--key-target-border);
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.20), 0 6px 16px rgba(15, 118, 110, 0.22);
-}
-
-.piano-key.white-key.is-active {
-  background: linear-gradient(180deg, #FFF7ED 0%, var(--key-active-fill) 100%);
-  border: 2.5px solid var(--key-active-border);
-  transform: translateY(2px);
-  box-shadow: 0 2px 0 rgba(234, 88, 12, 0.25);
-}
-
-.piano-key.white-key.is-hint {
-  background: linear-gradient(180deg, #F0FDF4 0%, var(--key-hint-fill) 100%);
-  border: 2.5px solid var(--key-hint-border);
-  box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.22);
-}
-
-.piano-key.black-key {
+.piano-key.white.is-middle-c::after {
+  content: "";
   position: absolute;
-  top: 0;
+  bottom: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2563EB;
+  opacity: 0.7;
+}
+
+/* 🟠 Orange: Next Target Key (Guide Mode) */
+.piano-key.white.is-target {
+  background: linear-gradient(180deg, #FFF7ED 0%, #FFEDD5 55%, #FDBA74 100%);
+  border: 2.5px solid #EA580C;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.24), 0 6px 14px rgba(234, 88, 12, 0.24);
+  z-index: 2;
+}
+
+/* 🔵 Blue: Currently Pressed Live Key */
+.piano-key.white.is-active {
+  background: linear-gradient(180deg, #EFF6FF 0%, #BFDBFE 65%, #93C5FD 100%);
+  border: 2.5px solid #2563EB;
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #1D4ED8, inset 0 2px 5px rgba(37, 99, 235, 0.22);
+  z-index: 2;
+}
+
+/* 🟢 Green: Played Correctly / Hint Recovery */
+.piano-key.white.is-correct,
+.piano-key.white.is-hint {
+  background: linear-gradient(180deg, #F0FDF4 0%, #BBF7D0 60%, #86EFAC 100%);
+  border: 2.5px solid #15803D;
+  box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.26);
+  z-index: 2;
+}
+
+/* Black Keys — Real Piano Proportions (centered on white-key boundaries) */
+.piano-key.black {
+  position: absolute;
+  top: 6px;
   width: 7.4%;
-  height: 58%;
+  height: 57%;
+  transform: translateX(-50%);
   z-index: 4;
-  background: linear-gradient(180deg, #3D3129 0%, var(--key-black) 100%);
-  border: 1.5px solid #1C1511;
+  background: linear-gradient(180deg, #43372F 0%, #241D18 65%, #16110E 100%);
+  border: 1px solid #0F0B09;
+  border-top: none;
+  border-radius: 0 0 7px 7px;
   color: #FAF6EF;
-  box-shadow: 0 5px 10px rgba(0, 0, 0, 0.34);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
   padding-bottom: 6px;
+  gap: 1px;
+  box-shadow: 0 5px 8px rgba(0, 0, 0, 0.42), inset 0 -3px 3px rgba(255, 255, 255, 0.08);
 }
 
-.piano-key.black-key.is-target {
-  background: linear-gradient(180deg, #0D9488 0%, #0F766E 100%);
-  border-color: #99F6E4;
+.piano-key.black:hover {
+  background: linear-gradient(180deg, #52443B 0%, #2F2620 100%);
 }
 
-.piano-key.black-key.is-active {
+.piano-key.black.is-target {
   background: linear-gradient(180deg, #FB923C 0%, #EA580C 100%);
-  transform: translateY(2px);
+  border-color: #FED7AA;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.35), 0 5px 10px rgba(0, 0, 0, 0.35);
 }
 
-.piano-key.black-key.is-hint {
-  background: linear-gradient(180deg, #22C55E 0%, #15803D 100%);
+.piano-key.black.is-active {
+  background: linear-gradient(180deg, #60A5FA 0%, #2563EB 100%);
+  border-color: #BFDBFE;
+  transform: translateX(-50%) translateY(2px);
 }
 
-.key-hebrew {
-  font-size: 1.12rem;
+.piano-key.black.is-correct,
+.piano-key.black.is-hint {
+  background: linear-gradient(180deg, #4ADE80 0%, #15803D 100%);
+  border-color: #BBF7D0;
+}
+
+.key-he-label {
+  font-size: 1.06rem;
   font-weight: 800;
   color: #2C221B;
   line-height: 1.1;
+  pointer-events: none;
 }
 
-.black-key .key-hebrew {
-  font-size: 0.78rem;
+.piano-key.black .key-he-label {
+  font-size: 0.7rem;
   color: #FAF6EF;
 }
 
-.key-letter {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: #6B5B4E;
-}
-
-.black-key .key-letter {
-  font-size: 0.68rem;
-  color: #D6C7B6;
-}
-
-.key-middle-c-dot {
-  position: absolute;
-  top: 8px;
+.key-sub-label {
   font-size: 0.78rem;
-  font-weight: 800;
-  color: var(--accent-warm);
+  font-weight: 700;
+  color: #786759;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.piano-key.black .key-sub-label {
+  font-size: 0.62rem;
+  color: #D6C7B6;
 }
 
 /* Large, distance-readable finger number circle right on the glowing key */
 .key-finger-badge {
   position: absolute;
-  bottom: 54px;
+  bottom: 50px;
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--primary);
-  color: var(--primary-text);
-  font-size: 1.1rem;
+  background: #EA580C;
+  color: #FFFFFF;
+  font-size: 1.08rem;
   font-weight: 800;
   display: none;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 10px rgba(15, 118, 110, 0.35);
+  box-shadow: 0 4px 10px rgba(234, 88, 12, 0.38);
+  pointer-events: none;
+}
+
+.piano-key.black .key-finger-badge {
+  bottom: 28px;
+  width: 24px;
+  height: 24px;
+  font-size: 0.84rem;
 }
 
 .piano-key.has-finger .key-finger-badge {
@@ -1285,16 +1537,25 @@ body {
 }
 
 .piano-key.is-active .key-finger-badge {
-  background: var(--accent-warm);
-  color: #FFFFFF;
+  background: #2563EB;
+}
+
+.piano-key.is-correct .key-finger-badge {
+  background: #15803D;
 }
 
 .key-active-badge {
   position: absolute;
-  top: 8px;
-  font-size: 0.82rem;
+  top: 7px;
+  font-size: 0.74rem;
   font-weight: 800;
-  color: var(--success);
+  color: #15803D;
+  pointer-events: none;
+}
+
+.piano-key.black .key-active-badge {
+  color: #DCFCE7;
+  font-size: 0.64rem;
 }
 
 /* ---------------------------------------------------------------------------
@@ -1452,6 +1713,25 @@ body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.popover-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.popover-sub-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.popover-sub-label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-muted);
 }
 
 .popover-row {
@@ -2022,7 +2302,8 @@ dialog.app-dialog {
   }
   .dock-btn-primary,
   .emma-chip-primary,
-  .step-seg[data-state="active"] {
+  .step-seg[data-state="active"],
+  .step-seg-btn[aria-current="true"] {
     background: Highlight;
     color: HighlightText;
     border-color: Highlight;
@@ -2042,8 +2323,7 @@ dialog.app-dialog {
     justify-content: center;
   }
   .virtual-keyboard {
-    height: 138px;
-    min-width: 440px;
+    height: 142px;
   }
   .summary-metrics-grid {
     grid-template-columns: 1fr;
