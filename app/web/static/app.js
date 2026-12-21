@@ -105,8 +105,10 @@
     correctFlashPitch: null,
     // Focused vs Full sheet notation view
     staffViewMode: window.localStorage.getItem("music_mentor_staff_view_mode") || "focused",
-    // Learning style persona (playful / songs / structured)
+    // Learning style persona (playful / songs / structured) & musical room backdrop
     learningStyle: window.localStorage.getItem("music_mentor_learning_style") || "",
+    bgRoomPref: window.localStorage.getItem("music_mentor_bg_room") || "auto",
+    dailyGoalCelebrated: false,
     // Behavioral intelligence (improvement, transitions, pace, silent hesitation)
     lastScopeAccuracy: {},
     transitionTroubleCounts: {},
@@ -282,6 +284,9 @@
     btnHebrewNames: document.getElementById("btn-hebrew-names"),
     btnFingering: document.getElementById("btn-fingering"),
     themeSelect: document.getElementById("theme-select"),
+    learningStyleSelect: document.getElementById("learning-style-select"),
+    bgRoomSelect: document.getElementById("bg-room-select"),
+    dailyGoalBadge: document.getElementById("daily-goal-badge"),
     voiceSelect: document.getElementById("voice-select"),
     zoomSelect: document.getElementById("zoom-select"),
     btnHighContrast: document.getElementById("btn-high-contrast"),
@@ -2097,6 +2102,23 @@
     els.emmaStudioCard.dataset.presence = level === "quiet" ? "quiet" : "prominent";
   }
 
+  function resolveEffectiveBgRoom() {
+    if (state.bgRoomPref === "home" || state.bgRoomPref === "studio" || state.bgRoomPref === "hall") {
+      return state.bgRoomPref;
+    }
+    if (state.learningStyle === "playful") return "home";
+    if (state.learningStyle === "songs") return "studio";
+    return "hall";
+  }
+
+  function applyBgRoom(pref = state.bgRoomPref) {
+    const clean = pref === "home" || pref === "studio" || pref === "hall" ? pref : "auto";
+    state.bgRoomPref = clean;
+    window.localStorage.setItem("music_mentor_bg_room", clean);
+    document.documentElement.dataset.bgRoom = resolveEffectiveBgRoom();
+    if (els.bgRoomSelect) els.bgRoomSelect.value = clean;
+  }
+
   function setLearningStyle(style, { fromUser = true } = {}) {
     const clean = style === "playful" || style === "songs" ? style : "structured";
     state.learningStyle = clean;
@@ -2105,11 +2127,13 @@
     document.querySelectorAll(".style-choice-btn").forEach((btn) => {
       btn.setAttribute("aria-pressed", String(btn.dataset.learningStyle === clean));
     });
+    if (els.learningStyleSelect) els.learningStyleSelect.value = clean;
+    applyBgRoom(state.bgRoomPref);
     if (els.emmaStylePicker) els.emmaStylePicker.hidden = true;
     if (fromUser) {
       const copy = getStyleCopy();
       setEmmaPresence("prominent");
-      setEmmaMood("happy", "סגנון הותאם ✨");
+      setEmmaMood("happy", "הותאם עבורך ✨");
       if (els.teacherPromptMain) els.teacherPromptMain.textContent = copy.greeting;
       setFeedback({ tone: "success", headline: copy.greeting });
     }
@@ -2227,18 +2251,97 @@
 
   let teacherVoice = null;
 
+  function handleEmmaVoiceTranscript(transcript) {
+    const parsed = typeof window.parseEmmaVoiceCommand === "function"
+      ? window.parseEmmaVoiceCommand(transcript)
+      : null;
+
+    if (parsed) {
+      setFeedback({ tone: "neutral", headline: `🎙 אמה שמעה: ״${parsed.labelHe}״` });
+      if (parsed.action === "slower") {
+        if (state.privateLessonActive) {
+          sendPrivateLessonEvent({ event_type: "slower" });
+        } else {
+          const steps = [0.5, 0.6, 0.75, 0.8, 1, 1.15];
+          const curIdx = steps.findIndex((s) => Math.abs(s - state.speed) < 0.03);
+          const nextSpeed = curIdx > 0 ? steps[curIdx - 1] : 0.6;
+          state.speed = nextSpeed;
+          if (els.speedSelect) els.speedSelect.value = String(nextSpeed);
+          updateEffectiveBpmDisplay();
+          startDemo(nextSpeed);
+        }
+        return;
+      }
+      if (parsed.action === "faster") {
+        const steps = [0.5, 0.6, 0.75, 0.8, 1, 1.15];
+        const curIdx = steps.findIndex((s) => Math.abs(s - state.speed) < 0.03);
+        const nextSpeed = curIdx >= 0 && curIdx < steps.length - 1 ? steps[curIdx + 1] : 1;
+        state.speed = nextSpeed;
+        if (els.speedSelect) els.speedSelect.value = String(nextSpeed);
+        updateEffectiveBpmDisplay();
+        if (state.isPlaying) startDemo(nextSpeed);
+        return;
+      }
+      if (parsed.action === "repeat") {
+        if (els.btnPlRepeat) els.btnPlRepeat.click();
+        return;
+      }
+      if (parsed.action === "pause") {
+        if (state.privateLessonActive) {
+          sendPrivateLessonEvent({ event_type: "pause" });
+        } else if (state.isPlaying) {
+          stopDemo(false);
+        }
+        return;
+      }
+      if (parsed.action === "start") {
+        if (state.privateLessonActive) {
+          if (state.privateLessonState?.state === "PAUSED") {
+            sendPrivateLessonEvent({ event_type: "resume" });
+          } else {
+            sendPrivateLessonEvent({ event_type: "repeat" });
+          }
+        } else {
+          startDemo();
+        }
+        return;
+      }
+      if (parsed.action === "finger") {
+        if (state.privateLessonActive) {
+          sendPrivateLessonEvent({ event_type: "ask_finger" });
+        } else if (state.targetFinger) {
+          setFeedback({ tone: "neutral", headline: `☝ נגן עם אצבע ${state.targetFinger}` });
+        }
+        return;
+      }
+      if (parsed.action === "explain") {
+        if (state.privateLessonActive) sendPrivateLessonEvent({ event_type: "explain_again" });
+        else startDemo(0.6);
+        return;
+      }
+      if (parsed.action === "next") {
+        if (state.privateLessonActive) sendPrivateLessonEvent({ event_type: "skip" });
+        else selectPhraseIndex(state.selectedPhraseIndex + 1);
+        return;
+      }
+    }
+
+    // Fallback: pass raw transcript to backend Private Lesson voice parser if active
+    if (state.privateLessonActive) {
+      sendPrivateLessonEvent({
+        event_type: "voice_command",
+        transcript,
+        during_teacher_speech: Boolean(teacherAudio && teacherAudio.isBusy),
+      });
+    }
+  }
+
   function getTeacherVoice() {
     if (!teacherVoice && typeof window.TeacherVoiceCommandController === "function") {
       teacherVoice = new window.TeacherVoiceCommandController({
+        lang: "he-IL",
         isTeacherAudioBusy: () => Boolean(teacherAudio && teacherAudio.isBusy),
-        onTranscript: (transcript) => {
-          if (!state.privateLessonActive) return;
-          sendPrivateLessonEvent({
-            event_type: "voice_command",
-            transcript,
-            during_teacher_speech: Boolean(teacherAudio && teacherAudio.isBusy),
-          });
-        },
+        onTranscript: (transcript) => handleEmmaVoiceTranscript(transcript),
         onStatusChange: ({ status, enabled, supported }) => {
           if (!els.btnPlVoice) return;
           els.btnPlVoice.setAttribute("aria-pressed", String(Boolean(enabled)));
@@ -2246,8 +2349,8 @@
           els.btnPlVoice.textContent = !supported
             ? "🎙 לא זמין"
             : enabled
-              ? "🎙 מאזין…"
-              : "🎙 מיקרופון";
+              ? "🎙 מקשיבה…"
+              : "🎙 דברו עם אמה";
           if (!supported) {
             els.btnPlVoice.title = "זיהוי קול אינו נתמך בדפדפן זה — כל הכפתורים פעילים כרגיל.";
           }
@@ -4301,13 +4404,53 @@
       });
     }
 
-    // Session timer (soft 10-20 min tracker, click to pause/resume)
+    // Daily practice timer with gentle 5-minute daily habit milestone
+    const todayKey = `music_mentor_daily_sec_${new Date().toISOString().slice(0, 10)}`;
+    const savedTodaySec = Number(window.localStorage.getItem(todayKey) || "0");
+    if (Number.isFinite(savedTodaySec) && savedTodaySec > 0) {
+      state.sessionSeconds = savedTodaySec;
+      els.sessionTimerText.textContent = formatMmSs(state.sessionSeconds);
+      if (savedTodaySec >= 300) {
+        state.dailyGoalCelebrated = true;
+        if (els.dailyGoalBadge) {
+          els.dailyGoalBadge.textContent = "✓ 5 דק׳";
+          els.dailyGoalBadge.dataset.reached = "true";
+        }
+      }
+    }
     window.setInterval(() => {
       if (!state.sessionTimerPaused) {
         state.sessionSeconds += 1;
         els.sessionTimerText.textContent = formatMmSs(state.sessionSeconds);
+        if (state.sessionSeconds % 5 === 0) {
+          window.localStorage.setItem(todayKey, String(state.sessionSeconds));
+        }
+        if (state.sessionSeconds >= 300 && !state.dailyGoalCelebrated) {
+          state.dailyGoalCelebrated = true;
+          if (els.dailyGoalBadge) {
+            els.dailyGoalBadge.textContent = "✓ 5 דק׳";
+            els.dailyGoalBadge.dataset.reached = "true";
+          }
+          setEmmaMood("happy", "יעד יומי הושג ✨");
+          launchConfettiBurst();
+          setFeedback({
+            tone: "success",
+            headline: "🎉 כל הכבוד! השלמת 5 דקות אימון יומי — הרגל מוזיקלי נהדר!",
+          });
+        }
       }
     }, 1000);
+
+    if (els.learningStyleSelect) {
+      els.learningStyleSelect.addEventListener("change", () => {
+        setLearningStyle(els.learningStyleSelect.value, { fromUser: true });
+      });
+    }
+    if (els.bgRoomSelect) {
+      els.bgRoomSelect.addEventListener("change", () => {
+        applyBgRoom(els.bgRoomSelect.value);
+      });
+    }
 
     els.btnTimerToggle.addEventListener("click", () => {
       state.sessionTimerPaused = !state.sessionTimerPaused;
@@ -4902,8 +5045,9 @@
     setStaffViewMode(state.staffViewMode);
     if (state.learningStyle) {
       setLearningStyle(state.learningStyle, { fromUser: false });
-    } else if (els.emmaStylePicker) {
-      els.emmaStylePicker.hidden = false;
+    } else {
+      applyBgRoom(state.bgRoomPref);
+      if (els.emmaStylePicker) els.emmaStylePicker.hidden = false;
     }
     updateToggleVisual(els.btnHebrewNames, state.showHebrewNames);
     updateToggleVisual(els.btnFingering, state.showFingering);

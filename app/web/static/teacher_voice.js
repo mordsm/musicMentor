@@ -17,12 +17,14 @@
       onTranscript = () => {},
       onStatusChange = () => {},
       cooldownMs = 350,
+      lang = "he-IL",
       nowFn = () => Date.now(),
     } = {}) {
       this._isTeacherAudioBusy = isTeacherAudioBusy;
       this._onTranscript = onTranscript;
       this._onStatusChange = onStatusChange;
       this._cooldownMs = cooldownMs;
+      this._lang = lang || "he-IL";
       this._nowFn = nowFn;
 
       this._SpeechRecognition =
@@ -124,14 +126,14 @@
       this._stopRecognition();
       try {
         const rec = new this._SpeechRecognition();
-        rec.lang = "en-US";
+        rec.lang = this._lang;
         rec.continuous = false; // Short command bursts; never continuous background recording
         rec.interimResults = false;
         rec.maxAlternatives = 1;
 
         rec.onstart = () => {
           if (this._enabled && !this._suspended) {
-            this._emitStatus("listening", "🎙 Listening (English)");
+            this._emitStatus("listening", "🎙 מקשיבה…");
           }
         };
 
@@ -191,5 +193,20 @@
     }
   }
 
+  function parseEmmaVoiceCommand(rawText) {
+    const t = String(rawText || "").trim().toLowerCase();
+    if (!t) return null;
+    if (/לאט|תאטי|האטי|איטי|slower|slow\s*down/.test(t)) return { action: "slower", labelHe: "לאט יותר" };
+    if (/מהר|הגביר|תגבירי|זריז|faster|speed\s*up/.test(t)) return { action: "faster", labelHe: "הגברת מהירות" };
+    if (/חזור|תחזרי|תחזור|שוב|עוד\s*פעם|מהתחלה|repeat|again|replay/.test(t)) return { action: "repeat", labelHe: "חזרה על הקטע" };
+    if (/עצור|עצרי|השהה|השהי|חכי|רגע|stop|pause|wait/.test(t)) return { action: "pause", labelHe: "עצירה / השהיה" };
+    if (/התחל|התחילי|נגן|נגני|המשך|תמשיכי|תנגני|בואי\s*ננגן|start|play|resume|continue/.test(t)) return { action: "start", labelHe: "התחלה / המשך" };
+    if (/אצבע|אצבוע|finger/.test(t)) return { action: "finger", labelHe: "איזו אצבע" };
+    if (/הסבר|הסבירי|תסבירי|explain/.test(t)) return { action: "explain", labelHe: "הסבר" };
+    if (/הבא|משפט\s*הבא|שלב\s*הבא|דלג|דלגי|next|skip/.test(t)) return { action: "next", labelHe: "המשך להבא" };
+    return null;
+  }
+
   window.TeacherVoiceCommandController = TeacherVoiceCommandController;
+  window.parseEmmaVoiceCommand = parseEmmaVoiceCommand;
 })();

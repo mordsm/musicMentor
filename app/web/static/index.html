@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=Rubik:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="/static/app.css?v=25">
+  <link rel="stylesheet" href="/static/app.css?v=26">
 </head>
 <body>
   <a href="#main-content" class="skip-link visually-hidden">דלג לאזור הנגינה</a>
@@ -88,12 +88,13 @@
             type="button"
             id="btn-timer-toggle"
             class="topbar-timer-btn"
-            title="לחץ להשהייה או המשך (מומלץ 10–20 דקות)"
-            data-explain-title="Daily Practice Timer"
-            data-explain="Tracks how long you have been practicing today. Click to pause or resume."
+            title="יעד יומי קצר: 5 דקות · לחץ להשהייה או המשך"
+            data-explain-title="Daily Practice Goal (5 min)"
+            data-explain="Tracks your daily practice time toward a gentle 5-minute daily habit. Click to pause or resume."
           >
             <span aria-hidden="true">⏱</span>
             <span id="session-timer-text" dir="ltr">00:00</span>
+            <span id="daily-goal-badge" class="daily-goal-badge" title="יעד יומי קצר: 5 דקות">/ 5 דק׳</span>
           </button>
         </div>
 
@@ -192,13 +193,13 @@
                 <span id="pl-hint-pill" class="visually-hidden">הדרכה מלאה</span>
               </div>
 
-              <!-- First-meet non-blocking Learning Style Choice ("איך הכי נוח לך ללמוד?") -->
+              <!-- First-meet non-blocking Age & Learning Style Choice -->
               <div id="emma-style-picker" class="emma-style-picker" hidden>
-                <span class="emma-style-question">איך הכי נוח לך ללמוד?</span>
-                <div class="emma-style-options" role="group" aria-label="בחירת סגנון לימוד">
-                  <button type="button" class="style-choice-btn" data-learning-style="playful">🎮 דרך אתגרים ומשחקים</button>
-                  <button type="button" class="style-choice-btn" data-learning-style="songs">🎵 דרך שירים שאני אוהב</button>
-                  <button type="button" class="style-choice-btn" data-learning-style="structured">🎹 בצורה מסודרת, צעד אחר צעד</button>
+                <span class="emma-style-question">איך הכי נוח לך ללמוד? (ניתן לשנות בכל עת בהגדרות)</span>
+                <div class="emma-style-options" role="group" aria-label="בחירת סגנון לימוד וגיל">
+                  <button type="button" class="style-choice-btn" data-learning-style="playful">🎮 ילד · אתגרים ומשחקים</button>
+                  <button type="button" class="style-choice-btn" data-learning-style="songs">🎵 נער/ה · שירים וסגנון מודרני</button>
+                  <button type="button" class="style-choice-btn" data-learning-style="structured">🎹 מבוגר/ת · מסודר צעד אחר צעד</button>
                 </div>
               </div>
             </div>
@@ -232,8 +233,8 @@
                 <button type="button" id="btn-pl-next-unit" class="emma-chip emma-chip-accent">למשפט הבא ←</button>
               </div>
 
-              <!-- Quick Voice Mic & Emma Audio Mute right on Emma's card -->
-              <button type="button" id="btn-pl-voice" class="emma-chip emma-chip-soft" aria-pressed="false" title="פקודות קוליות באנגלית">🎙 מיקרופון</button>
+              <!-- Quick Voice Mic (Hebrew + English commands) & Emma Audio Mute right on Emma's card -->
+              <button type="button" id="btn-pl-voice" class="emma-chip emma-chip-soft" aria-pressed="false" title="פקודות קוליות לאמה: &quot;לאט יותר&quot;, &quot;שוב&quot;, &quot;עצרי&quot;, &quot;התחילי&quot;, &quot;הגבירי מהירות&quot;">🎙 דברו עם אמה</button>
               <button type="button" id="btn-coach-voice" class="emma-chip emma-chip-soft btn-toggle" aria-pressed="true" title="הפעלה או השתקה של קול ההדרכה של אמה"><span class="toggle-dot" aria-hidden="true">●</span> 🔊 קול אמה</button>
             </div>
           </div>
@@ -752,6 +753,25 @@
           </div>
 
           <div class="drawer-field">
+            <label for="learning-style-select">התאמת גיל וסגנון לימוד</label>
+            <select id="learning-style-select" class="control-select">
+              <option value="playful">🎮 ילד — פשוט, חם ומשחקי</option>
+              <option value="songs">🎵 נער/ה — נקי, מודרני ושירים</option>
+              <option value="structured" selected>🎹 מבוגר/ת — רגוע, אלגנטי ומסודר</option>
+            </select>
+          </div>
+
+          <div class="drawer-field">
+            <label for="bg-room-select">רקע מוזיקלי</label>
+            <select id="bg-room-select" class="control-select">
+              <option value="auto" selected>אוטומטי (מותאם לסגנון הלימוד)</option>
+              <option value="home">🏠 חדר נגינה ביתי חם</option>
+              <option value="studio">🎧 סטודיו חזרות מודרני</option>
+              <option value="hall">🎻 אולם קונצרטים עם פסנתר כנף</option>
+            </select>
+          </div>
+
+          <div class="drawer-field">
             <label for="voice-select">קול ההדרכה (אנגלית רכה)</label>
             <select id="voice-select" class="control-select">
               <option value="" selected>אוטומטי (הקול הרך ביותר הזמין)</option>
@@ -867,9 +887,9 @@
   </dialog>
 
   <script src="/static/vendor/vexflow.js"></script>
-  <script src="/static/teacher_audio.js?v=25"></script>
-  <script src="/static/teacher_voice.js?v=25"></script>
-  <script src="/static/app.js?v=25"></script>
+  <script src="/static/teacher_audio.js?v=26"></script>
+  <script src="/static/teacher_voice.js?v=26"></script>
+  <script src="/static/app.js?v=26"></script>
   <script src="/static/face-status.js?v=1"></script>
 </body>
 </html>
