@@ -180,10 +180,13 @@ body {
   flex-direction: column;
   font-family: "Heebo", "Assistant", "Rubik", "Segoe UI", system-ui, sans-serif;
   background-color: var(--bg);
+  /* Warm sunlit concert hall & grand piano ambience behind translucent studio cards */
   background-image:
-    radial-gradient(circle at 12% 8%, rgba(234, 88, 12, 0.06), transparent 42%),
-    radial-gradient(circle at 88% 12%, rgba(15, 118, 110, 0.07), transparent 45%),
-    linear-gradient(180deg, var(--bg) 0%, var(--bg-accent) 100%);
+    linear-gradient(180deg, rgba(250, 246, 239, 0.72) 0%, rgba(244, 236, 223, 0.78) 60%, rgba(238, 226, 208, 0.80) 100%),
+    url("/static/bg-music-studio.jpg");
+  background-size: cover;
+  background-position: center 42%;
+  background-attachment: fixed;
   color: var(--text);
   line-height: 1.45;
   font-size: 1rem;
@@ -191,9 +194,11 @@ body {
 
 :root[data-theme="dark"] body {
   background-image:
-    radial-gradient(circle at 15% 10%, rgba(251, 146, 60, 0.08), transparent 40%),
-    radial-gradient(circle at 85% 10%, rgba(20, 184, 166, 0.08), transparent 44%),
-    linear-gradient(180deg, rgba(21, 18, 16, 0.94) 0%, rgba(28, 23, 19, 0.98) 100%);
+    linear-gradient(180deg, rgba(18, 15, 13, 0.72) 0%, rgba(16, 13, 11, 0.84) 100%),
+    url("/static/bg-music-studio.jpg");
+  background-size: cover;
+  background-position: center 42%;
+  background-attachment: fixed;
 }
 
 :root[data-high-contrast="true"] body {
@@ -1653,47 +1658,134 @@ body {
   font-weight: 800;
 }
 
+.lesson-progress-strip,
+.emma-studio-card,
+.stage-notation-card,
+.keyboard-stage,
+.bottom-control-dock {
+  backdrop-filter: blur(8px);
+}
+
+:root[data-theme="light"] .lesson-progress-strip,
+:root[data-theme="light"] .keyboard-stage,
+:root[data-theme="light"] .bottom-control-dock {
+  background: rgba(255, 253, 249, 0.90);
+}
+
+:root[data-theme="light"] .stage-notation-card {
+  background: rgba(255, 255, 255, 0.95);
+}
+
+:root[data-theme="light"] .emma-studio-card {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(249, 243, 233, 0.90) 100%);
+}
+
+/* Everyday musician controls right in the center dock (Slow, Speed/BPM, Metronome) */
+.dock-tempo-cluster {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 10px;
+  border-inline-start: 1.5px solid var(--border);
+}
+
+.dock-mini-btn {
+  font: inherit;
+  font-size: 0.94rem;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.dock-mini-btn:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.dock-speed-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 12px 4px 8px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-elevated);
+}
+
+.dock-speed-select {
+  font: inherit;
+  font-size: 0.94rem;
+  font-weight: 800;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  padding: 4px 2px;
+}
+
+.dock-bpm-text {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--primary);
+  white-space: nowrap;
+}
+
 /* ---------------------------------------------------------------------------
-   Popovers ("עוד" Overflow Menu) — Native Top Layer + Smooth Reveal
+   Popovers ("עוד" Overflow Menu) — Full-Height Sleek Side Sheet (Zero Scrollbar!)
    --------------------------------------------------------------------------- */
 .popover-anchor {
   position: relative;
 }
 
 .app-popover {
-  margin: auto;
-  inset: auto;
-  padding: 16px;
+  position: fixed;
+  inset-block: 10px;
+  inset-inline-start: 10px;
+  inset-inline-end: auto;
+  margin: 0;
+  padding: 12px 14px;
   background: var(--surface);
   color: var(--text);
   border: 1.5px solid var(--border-strong);
   border-radius: 18px;
   box-shadow: var(--shadow-lg);
-  width: min(440px, 92vw);
-  max-height: 82dvh;
+  width: min(390px, 92vw);
+  height: fit-content;
+  max-height: calc(100dvh - 20px);
   overflow-y: auto;
 }
 
 .app-popover:popover-open {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .app-popover {
     transition: opacity 0.16s ease-out, transform 0.16s ease-out, display 0.16s allow-discrete, overlay 0.16s allow-discrete;
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateX(10px);
   }
   .app-popover:popover-open {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateX(0);
   }
   @starting-style {
     .app-popover:popover-open {
       opacity: 0;
-      transform: translateY(6px);
+      transform: translateX(10px);
     }
   }
 }
@@ -1701,11 +1793,11 @@ body {
 .popover-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .popover-label {
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 800;
   color: var(--text-muted);
 }
@@ -1713,7 +1805,7 @@ body {
 .popover-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
 .popover-grid-3 {
@@ -1722,15 +1814,19 @@ body {
   gap: 6px;
 }
 
+.popover-span-2 {
+  grid-column: span 2;
+}
+
 .popover-sub-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
+  gap: 5px;
+  margin-top: 2px;
 }
 
 .popover-sub-label {
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 700;
   color: var(--text-muted);
 }
@@ -1738,17 +1834,17 @@ body {
 .popover-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
 }
 
 .popover-chip-btn {
   font: inherit;
-  font-size: 0.94rem;
+  font-size: 0.88rem;
   font-weight: 700;
-  min-height: 42px;
-  padding: 8px 12px;
-  border-radius: 12px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 10px;
   border: 1.5px solid var(--border);
   background: var(--surface-elevated);
   color: var(--text);
@@ -1756,7 +1852,7 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   text-align: center;
 }
 

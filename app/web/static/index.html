@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=Rubik:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="/static/app.css?v=24">
+  <link rel="stylesheet" href="/static/app.css?v=25">
 </head>
 <body>
   <a href="#main-content" class="skip-link visually-hidden">דלג לאזור הנגינה</a>
@@ -232,8 +232,9 @@
                 <button type="button" id="btn-pl-next-unit" class="emma-chip emma-chip-accent">למשפט הבא ←</button>
               </div>
 
-              <!-- Quick Voice Mic chip -->
+              <!-- Quick Voice Mic & Emma Audio Mute right on Emma's card -->
               <button type="button" id="btn-pl-voice" class="emma-chip emma-chip-soft" aria-pressed="false" title="פקודות קוליות באנגלית">🎙 מיקרופון</button>
+              <button type="button" id="btn-coach-voice" class="emma-chip emma-chip-soft btn-toggle" aria-pressed="true" title="הפעלה או השתקה של קול ההדרכה של אמה"><span class="toggle-dot" aria-hidden="true">●</span> 🔊 קול אמה</button>
             </div>
           </div>
         </aside>
@@ -435,7 +436,26 @@
           <span id="btn-pause-label">השהה</span>
         </button>
 
-        <!-- Clean "עוד" Popover holding all secondary controls (zero noise on main screen!) -->
+        <!-- Everyday Musician Controls moved from Right Panel to Center Dock -->
+        <div class="dock-tempo-cluster" aria-label="קצב, הדגמה איטית ומטרונום">
+          <button type="button" id="btn-play-slow" class="dock-mini-btn" title="הדגמה איטית ב־60% מהמהירות">🐢 איטי</button>
+          <label class="dock-speed-pill" for="speed-select" title="מהירות נגינה">
+            <select id="speed-select" class="dock-speed-select" aria-label="מהירות נגינה">
+              <option value="0.5">50%</option>
+              <option value="0.6">60%</option>
+              <option value="0.75">75%</option>
+              <option value="0.8">80%</option>
+              <option value="1" selected>100%</option>
+              <option value="1.15">115%</option>
+            </select>
+            <strong id="effective-bpm-text" class="dock-bpm-text" dir="ltr">80 BPM</strong>
+          </label>
+          <button type="button" id="btn-metronome" class="dock-mini-btn btn-toggle" aria-pressed="false" title="הפעלת מטרונום">
+            <span class="toggle-dot" aria-hidden="true">○</span> מטרונום
+          </button>
+        </div>
+
+        <!-- Clean "עוד" Popover holding secondary controls (full viewport height, no scrollbar!) -->
         <div class="popover-anchor">
           <button
             type="button"
@@ -445,13 +465,13 @@
             aria-label="אפשרויות נוספות"
             aria-haspopup="menu"
             aria-expanded="false"
-            title="כלים נוספים, מצבי תרגול, קצב וניווט"
+            title="כלים נוספים, מצבי תרגול והגדרות"
           >
             <span aria-hidden="true">⋯</span>
             <span>עוד</span>
           </button>
 
-          <!-- Reorganized 4-Group "עוד" Popover: השיעור שלי · איך מתרגלים? · עזרים · הגדרות -->
+          <!-- Sleek Full-Height 4-Group "עוד" Panel (Zero Duplicate Controls, Zero Scrollbar) -->
           <div id="more-options-popover" class="app-popover app-popover-wide" popover="auto" aria-label="אפשרויות וכלים נוספים">
             <!-- Group 1: השיעור שלי -->
             <div class="popover-section">
@@ -468,7 +488,6 @@
                 <button type="button" id="btn-coach-skip" class="popover-chip-btn">⏭ דלג שלב</button>
                 <button type="button" id="btn-pl-stop" class="popover-chip-btn popover-chip-danger">■ סיים שיעור אמה</button>
               </div>
-              <div id="phrase-buttons" class="phrase-buttons-compact"></div>
             </div>
 
             <hr class="popover-sep">
@@ -485,29 +504,23 @@
                 <button type="button" class="popover-chip-btn mode-btn" data-mode="summary" aria-current="false">📊 סיכום ביצוע</button>
                 <button type="button" class="popover-chip-btn mode-btn" data-mode="retention_check" aria-current="false">🔔 מבחן שימור</button>
                 <button type="button" id="btn-open-diagnosis" class="popover-chip-btn">🎯 אבחון קצר</button>
-                <button type="button" id="btn-pl-pulse" class="popover-chip-btn">🥁 אימון קצב עם אמה</button>
+                <button type="button" id="btn-pl-pulse" class="popover-chip-btn">🥁 אימון קצב (אמה)</button>
                 <button type="button" id="btn-pl-challenge" class="popover-chip-btn">⚡ אתגר / פחות רמזים</button>
               </div>
             </div>
 
             <hr class="popover-sep">
 
-            <!-- Group 3: עזרים -->
+            <!-- Group 3: עזרים ורמזים -->
             <div class="popover-section">
-              <span class="popover-label">🎵 עזרים</span>
+              <span class="popover-label">🎵 עזרים ורמזים (<span id="hint-counter-badge">0</span>)</span>
               <div class="popover-grid-2">
-                <button type="button" id="btn-metronome" class="popover-chip-btn btn-toggle" aria-pressed="false">
-                  <span class="toggle-dot" aria-hidden="true">○</span> מטרונום
-                </button>
-                <button type="button" id="btn-play-slow" class="popover-chip-btn">🐢 שמיעת התווים (60%)</button>
                 <button type="button" id="btn-pl-slower" class="popover-chip-btn">🐢 הדגמה איטית (אמה)</button>
                 <button type="button" id="btn-pl-explain" class="popover-chip-btn">❓ הסבר שוב</button>
                 <button type="button" id="btn-pl-finger" class="popover-chip-btn">☝ איזו אצבע?</button>
                 <button type="button" id="btn-stop" class="popover-chip-btn popover-chip-danger" disabled>■ עצור נגינה</button>
               </div>
-
               <div id="hint-group" class="popover-sub-group">
-                <span class="popover-sub-label">רמזים ממוקדים (<span id="hint-counter-badge">0</span> בשימוש)</span>
                 <div class="popover-grid-2" id="hints-popover">
                   <button type="button" class="popover-chip-btn hint-btn" data-hint="show_note_name">💡 שם תו (+1)</button>
                   <button type="button" class="popover-chip-btn hint-btn" data-hint="highlight_key_or_note">★ הדגש קליד (+1)</button>
@@ -521,38 +534,23 @@
 
             <!-- Group 4: הגדרות -->
             <div class="popover-section">
-              <span class="popover-label">⚙️ הגדרות</span>
-              <div class="popover-row">
-                <label for="speed-select" class="popover-sub-label">מהירות (<strong id="effective-bpm-text" dir="ltr">80 BPM</strong>):</label>
-                <select id="speed-select" class="control-select">
-                  <option value="0.5">50% — איטי מאוד</option>
-                  <option value="0.6">60% — איטי</option>
-                  <option value="0.75">75% — מתון</option>
-                  <option value="0.8">80% — רגוע</option>
-                  <option value="1" selected>100% — קצב מקור</option>
-                  <option value="1.15">115% — זריז</option>
-                </select>
-              </div>
-
-              <div class="popover-sub-group">
-                <span class="popover-sub-label">סגנון לימוד עם אמה:</span>
-                <div class="popover-grid-3" role="group" aria-label="סגנון לימוד">
-                  <button type="button" class="popover-chip-btn style-choice-btn" data-learning-style="playful">🎮 אתגרים</button>
-                  <button type="button" class="popover-chip-btn style-choice-btn" data-learning-style="songs">🎵 שירים</button>
-                  <button type="button" class="popover-chip-btn style-choice-btn" data-learning-style="structured">🎹 מסודר</button>
-                </div>
+              <span class="popover-label">⚙️ הגדרות וסגנון לימוד</span>
+              <div class="popover-grid-3" role="group" aria-label="סגנון לימוד">
+                <button type="button" class="popover-chip-btn style-choice-btn" data-learning-style="playful">🎮 אתגרים</button>
+                <button type="button" class="popover-chip-btn style-choice-btn" data-learning-style="songs">🎵 שירים</button>
+                <button type="button" class="popover-chip-btn style-choice-btn" data-learning-style="structured">🎹 מסודר</button>
               </div>
 
               <div class="popover-grid-2">
-                <button type="button" id="btn-coach-voice" class="popover-chip-btn btn-toggle" aria-pressed="true"><span class="toggle-dot" aria-hidden="true">●</span> 🎙 קול אמה</button>
                 <button type="button" id="btn-explain-mode" class="popover-chip-btn" aria-pressed="false">💬 מצב הסבר (EN)</button>
                 <button type="button" id="btn-popover-open-midi" class="popover-chip-btn">🔌 חיבור MIDI</button>
-                <button type="button" id="btn-popover-open-settings" class="popover-chip-btn">🎨 העדפות תצוגה</button>
+                <button type="button" id="btn-popover-open-settings" class="popover-chip-btn popover-span-2">🎨 העדפות תצוגה וערכת נושא</button>
               </div>
             </div>
 
-            <!-- Compatibility hidden energy hooks for adaptation layer -->
+            <!-- Compatibility hidden hooks -->
             <div class="visually-hidden" aria-hidden="true">
+              <div id="phrase-buttons"></div>
               <button type="button" class="pl-energy-btn" data-energy="calm" aria-pressed="true">Calm</button>
               <button type="button" class="pl-energy-btn" data-energy="focused" aria-pressed="false">Focus</button>
               <button type="button" class="pl-energy-btn" data-energy="short" aria-pressed="false">5m</button>
@@ -869,9 +867,9 @@
   </dialog>
 
   <script src="/static/vendor/vexflow.js"></script>
-  <script src="/static/teacher_audio.js?v=24"></script>
-  <script src="/static/teacher_voice.js?v=24"></script>
-  <script src="/static/app.js?v=24"></script>
+  <script src="/static/teacher_audio.js?v=25"></script>
+  <script src="/static/teacher_voice.js?v=25"></script>
+  <script src="/static/app.js?v=25"></script>
   <script src="/static/face-status.js?v=1"></script>
 </body>
 </html>
