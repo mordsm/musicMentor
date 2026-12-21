@@ -2739,13 +2739,19 @@
     }
   }
 
-  async function selectCatalogPiece(pieceId) {
+  async function selectCatalogPiece(pieceId, { announceStart = false } = {}) {
     await exitPrivateLessonSilently();
     stopDemo();
     state.selectedCatalogPieceId = pieceId;
+    if (els.pieceCatalogSelect && [...els.pieceCatalogSelect.options].some((o) => o.value === pieceId)) {
+      els.pieceCatalogSelect.value = pieceId;
+    }
     if (pieceId === "mary_had_a_little_lamb_c_major_rh") {
       if (els.lessonStepsBar) els.lessonStepsBar.hidden = false;
-      await selectLessonStep(state.activeProfile?.current_step_id || "step_single_note", { persist: false });
+      await selectLessonStep(state.activeProfile?.current_step_id || "step_single_note", {
+        persist: false,
+        fromGuidedCoach: announceStart,
+      });
       return;
     }
     const pieceObj = state.piecesMap[pieceId];
@@ -2753,7 +2759,7 @@
     if (els.lessonStepsBar) els.lessonStepsBar.hidden = true;
     els.stepCounterText.textContent = `יצירה נוספת · ${pieceObj.phrases?.length || 1} משפטים`;
     loadPieceIntoView(pieceObj, pieceObj.phrases?.[0]?.id || null);
-    setMode("wait_for_note", { fromUserClick: false });
+    setMode("wait_for_note", { fromUserClick: announceStart });
     announce(`נטענה היצירה: ${pieceObj.title_he}`);
   }
 
@@ -3047,6 +3053,30 @@
       const desiredMarker = getDesiredStaffMarkerEventIndex();
       if (desiredMarker !== null) updateStaffMarker(desiredMarker);
       announce(finishedNaturally ? "ההדגמה הסתיימה" : "ההדגמה נעצרה");
+
+      // After a regular demo ends naturally in Learning mode, Emma explicitly hands off to the learner!
+      if (finishedNaturally && !state.privateLessonActive && state.mode === "wait_for_note" && state.piece) {
+        const scopeNotes = getScopeNotes();
+        const targetNote = scopeNotes[state.waitCursor] || scopeNotes[0];
+        if (!state.practiceActive) {
+          startPracticeAttempt({ preserveFeedback: true, announceCoach: false });
+        }
+        if (targetNote) {
+          const fingerHe = targetNote.fingering ? ` (אצבע ${targetNote.fingering})` : "";
+          const fingerEn = targetNote.fingering ? `, with finger ${targetNote.fingering}` : "";
+          setEmmaPresence("prominent");
+          setEmmaMood("listening", "תורך לנגן!");
+          if (els.teacherPromptMain) {
+            els.teacherPromptMain.textContent = `תורך עכשיו! התחל מ־${targetNote.hebrew_name_with_octave}${fingerHe}`;
+          }
+          setFeedback({
+            tone: "neutral",
+            headline: `תורך לנגן! התחל מהתו ${targetNote.hebrew_name_with_octave}${fingerHe}.`,
+            action: "נגן בקצב שלך — אמה מקשיבה לך.",
+          });
+          speakCoachEnglish(`Now it's your turn! Start by playing ${solfegeNameForMidi(targetNote.pitch)}${fingerEn}.`, { delayMs: 140 });
+        }
+      }
     }
 
     if (typeof pendingResolve === "function") {
@@ -3848,11 +3878,11 @@
       els.playbackStateText.textContent = "בדיקת הניסיון הושלמה";
 
       // §8: Guided wait_for_note NEVER forces a hard 90% restart and NEVER kicks learner out of לימוד!
-      // Show clear completion feedback inline and smoothly advance to the next step while staying in לימוד.
-      if (attemptMode === "wait_for_note" && ev.scored && ev.alignment) {
+      // Always give warm spoken + visual praise on clean completion and smoothly advance to next step/phrase/song!
+      if (attemptMode === "wait_for_note") {
         const nTotal = getScopeNotes().length;
         const firstPassCorrect = Math.max(0, nTotal - state.waitWrongCount);
-        const firstPassPct = nTotal > 0 ? Number(((firstPassCorrect / nTotal) * 100).toFixed(1)) : 0;
+        const firstPassPct = nTotal > 0 ? Number(((firstPassCorrect / nTotal) * 100).toFixed(1)) : 100;
         els.metricAccuracy.textContent = `הושלם 100% · פעם 1: ${firstPassPct}%`;
         state.lastSummary.accuracyText = `השלמה 100% (${nTotal}/${nTotal}) · פעם ראשונה ${firstPassPct}% (${firstPassCorrect}/${nTotal})`;
         state.lastSummary.statusLabel = firstPassPct >= 100 ? "✓ הושלם נקי במודרך" : "✓ הושלם במודרך";
@@ -3898,6 +3928,11 @@
               : "this section";
           setEmmaMood("mistake", "נתקן יחד");
           showProactiveSlowerOffer("ננסה לאט יותר?");
+          if (els.teacherPromptMain) {
+            els.teacherPromptMain.textContent = barSummaryHe
+              ? `${barSummaryHe} — בוא נחזור פעם אחת נקייה.`
+              : "כמעט מושלם! בוא נחזור פעם אחת נקייה לפני שנמשיך.";
+          }
           setFeedback({
             tone: "warning",
             headline: barSummaryHe
@@ -3914,44 +3949,79 @@
             if (!state.privateLessonActive && state.mode === "wait_for_note") {
               startPracticeAttempt({ preserveFeedback: true, announceCoach: false });
             }
-          }, 1800);
+          }, 2200);
           return;
         }
         state.lastMistakeEventIndices = new Set();
         const scopeOpts = getScopeOptions();
         const hasNextPhrase = !hasNextStep && state.selectedPhraseIndex > 0 && state.selectedPhraseIndex + 1 < scopeOpts.length;
+        const catalog = state.lessonBundle?.catalog || [];
+        const catIdx = catalog.findIndex((c) => c.id === state.selectedCatalogPieceId);
+        const nextCatalogPiece = (!hasNextStep && !hasNextPhrase && catIdx >= 0 && catIdx + 1 < catalog.length)
+          ? catalog[catIdx + 1]
+          : null;
         const cleanBarSummary = buildMeasureSummaryHe([]);
         const styleCopy = getStyleCopy();
-        setEmmaMood("happy", "כל הכבוד!");
+        setEmmaMood("happy", "כל הכבוד! ✨");
         hideProactiveOffer();
         launchConfettiBurst();
+
+        let nextActionHe = `${styleCopy.success} אפשר לנגן שוב מיד או לבחור שיר אחר.`;
+        let praiseSpeechEn = "Wonderful job! You played that completely cleanly!";
+        if (hasNextStep) {
+          nextActionHe = "כל הכבוד! עוברים אוטומטית לשלב הבא…";
+          praiseSpeechEn = `Wonderful job! That was completely clean. Let's move on to step ${curIdx + 2}!`;
+        } else if (hasNextPhrase) {
+          nextActionHe = "כל הכבוד! עוברים אוטומטית למשפט הבא…";
+          praiseSpeechEn = "Beautifully played! That phrase was completely clean. Let's continue to the next phrase!";
+        } else if (nextCatalogPiece) {
+          nextActionHe = `מדהים! סיימת את השיר נקי — עוברים ליצירה הבאה: ${nextCatalogPiece.title_he}…`;
+          praiseSpeechEn = "Bravo! You played the entire song completely cleanly! Let's move on to the next song!";
+        }
+
+        if (els.teacherPromptMain) {
+          els.teacherPromptMain.textContent = `${styleCopy.success} ${cleanBarSummary || ""}`.trim();
+        }
         setFeedback({
           tone: "success",
           headline: `${cleanBarSummary || styleCopy.success}${improvedMsg}`,
-          action: hasNextStep
-            ? "עוברים אוטומטית לשלב הבא…"
-            : hasNextPhrase
-              ? "עוברים אוטומטית למשפט הבא…"
-              : `${styleCopy.success} אפשר לנגן שוב מיד או לבחור שיר אחר.`,
+          action: nextActionHe,
         });
+        speakCoachEnglish(praiseSpeechEn);
         announce("השלב הושלם בהצלחה");
+
         if (hasNextStep) {
           const nextStepId = steps[curIdx + 1].step_id;
           coachAutoTimer = window.setTimeout(() => {
             coachAutoTimer = null;
             if (!state.privateLessonActive && state.mode === "wait_for_note") {
-              selectLessonStep(nextStepId, { persist: true, fromGuidedCoach: false });
+              selectLessonStep(nextStepId, { persist: true, fromGuidedCoach: true });
             }
-          }, 1400);
+          }, 2600);
         } else if (hasNextPhrase) {
           const nextPhIdx = state.selectedPhraseIndex + 1;
           coachAutoTimer = window.setTimeout(() => {
             coachAutoTimer = null;
             if (!state.privateLessonActive && state.mode === "wait_for_note") {
-              selectPhraseScope(nextPhIdx);
-              startPracticeAttempt({ preserveFeedback: false, announceCoach: false });
+              selectPhraseIndex(nextPhIdx, { announceCoach: true });
             }
-          }, 1400);
+          }, 2600);
+        } else if (nextCatalogPiece) {
+          const nextPid = nextCatalogPiece.id;
+          coachAutoTimer = window.setTimeout(() => {
+            coachAutoTimer = null;
+            if (!state.privateLessonActive && state.mode === "wait_for_note") {
+              selectCatalogPiece(nextPid, { announceStart: true });
+            }
+          }, 3200);
+        } else {
+          // Completed the final song cleanly — re-arm so learner can replay immediately!
+          coachAutoTimer = window.setTimeout(() => {
+            coachAutoTimer = null;
+            if (!state.privateLessonActive && state.mode === "wait_for_note") {
+              startPracticeAttempt({ preserveFeedback: true, announceCoach: false });
+            }
+          }, 2600);
         }
         return;
       }
@@ -4321,7 +4391,7 @@
     }
   }
 
-  function selectPhraseIndex(nextIndex) {
+  function selectPhraseIndex(nextIndex, { announceCoach = false } = {}) {
     if (isBlindEvaluationMode() && state.practiceActive) return;
     const options = getScopeOptions();
     if (!options.length) return;
@@ -4334,7 +4404,7 @@
     renderStaff();
     updateProgressMetric();
     if (state.mode === "wait_for_note") {
-      startPracticeAttempt();
+      startPracticeAttempt({ announceCoach });
     } else {
       updateTeacherPrompt();
     }
@@ -4893,10 +4963,22 @@
     });
 
     els.btnPlayToggle.addEventListener("click", () => {
-      if (state.isPlaying) stopDemo();
-      else startDemo();
+      if (state.isPlaying) {
+        stopDemo();
+      } else if (state.privateLessonActive) {
+        const isPaused = state.privateLessonState?.state === "PAUSED";
+        sendPrivateLessonEvent({ event_type: isPaused ? "resume" : "repeat" });
+      } else {
+        startDemo();
+      }
     });
-    els.btnPlaySlow.addEventListener("click", () => startDemo(0.6));
+    els.btnPlaySlow.addEventListener("click", () => {
+      if (state.privateLessonActive) {
+        sendPrivateLessonEvent({ event_type: "slower" });
+      } else {
+        startDemo(0.6);
+      }
+    });
     els.btnStop.addEventListener("click", () => stopDemo());
 
     els.speedSelect.addEventListener("change", () => {
