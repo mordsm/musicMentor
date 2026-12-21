@@ -285,9 +285,9 @@ body {
 }
 
 .topbar-inner {
-  max-width: 1180px;
+  max-width: min(1480px, 97vw);
   margin: 0 auto;
-  padding: 9px 18px;
+  padding: 9px 20px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -464,9 +464,9 @@ body {
 .lesson-workspace {
   flex: 1 1 auto;
   width: 100%;
-  max-width: 1040px;
+  max-width: min(1480px, 97vw);
   margin: 0 auto;
-  padding: 12px 18px 18px;
+  padding: 12px 20px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1149,22 +1149,23 @@ body {
   box-shadow: var(--shadow-sm);
 }
 
-/* Staff Viewport (LTR) */
+/* Staff Viewport (LTR) — NEVER clips left edge when zoomed or scrolling */
 .staff-viewport {
   position: relative;
   z-index: 1;
   width: 100%;
   overflow-x: auto;
   overflow-y: visible;
-  display: flex;
-  justify-content: center;
-  padding: 6px 4px 4px;
-  min-height: 175px;
+  display: block;
+  padding: 10px 8px 6px;
+  min-height: 185px;
 }
 
 .staff-canvas {
+  width: fit-content;
+  margin: 0 auto;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
 }
 
@@ -1353,9 +1354,9 @@ body {
 .virtual-keyboard {
   position: relative;
   width: 100%;
-  max-width: 880px;
+  max-width: 1120px;
   margin: 0 auto;
-  height: 168px;
+  height: 172px;
   display: flex;
   align-items: stretch;
   background: #2C221B;

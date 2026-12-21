@@ -300,6 +300,7 @@
     staffMetaChip: document.getElementById("staff-meta-chip"),
     staffPhrasePills: document.getElementById("staff-phrase-pills"),
     staffClickTip: document.getElementById("staff-click-tip"),
+    staffViewport: document.getElementById("staff-viewport"),
     staffCanvas: document.getElementById("staff-canvas"),
     virtualKeyboard: document.getElementById("virtual-keyboard"),
     // Inline feedback
@@ -1320,15 +1321,19 @@
     const barsPerRow = isMobile ? Math.min(2, Math.max(1, visibleBars.length)) : Math.min(4, Math.max(1, visibleBars.length));
     const rowCount = Math.ceil(visibleBars.length / barsPerRow);
 
-    const BASE_SCALE = 1.52; // Larger, distance-readable staff line spacing (15.2px at 100%, 30.4px at 200%)
-    const totalScale = BASE_SCALE * state.zoom;
-
-    const padX = 16;
-    const firstBarLogicalW = visibleBars.length === 1 ? 340 : visibleBars.length === 2 ? 270 : 230;
+    const padX = 28;
+    const firstBarLogicalW = visibleBars.length === 1 ? 340 : visibleBars.length === 2 ? 270 : 236;
     const regularBarLogicalW = visibleBars.length === 2 ? 240 : 196;
     const rowLogicalW = firstBarLogicalW + (barsPerRow - 1) * regularBarLogicalW + padX * 2;
-    const rowLogicalH = rowCount === 1 ? 136 : 130;
-    const totalLogicalH = rowCount * rowLogicalH + 28;
+    const rowLogicalH = rowCount === 1 ? 142 : 134;
+    const totalLogicalH = rowCount * rowLogicalH + 34;
+
+    const BASE_SCALE = 1.6; // Generous, distance-readable staff line spacing
+    const viewportW = els.staffViewport ? els.staffViewport.clientWidth : 1280;
+    const availW = Math.max(320, (viewportW > 80 ? viewportW : 1280) - 20);
+    // Auto-fit 100% zoom cleanly inside the wide notation card so nothing clips or scrolls horizontally!
+    const fitBaseScale = Math.min(BASE_SCALE, Math.max(0.92, availW / rowLogicalW));
+    const totalScale = fitBaseScale * state.zoom;
 
     const svgWidth = Math.round(rowLogicalW * totalScale);
     const svgHeight = Math.round(totalLogicalH * totalScale);
