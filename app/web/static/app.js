@@ -5026,11 +5026,16 @@
       }
     });
 
-    window.addEventListener("beforeunload", () => {
+    const cleanupOnLeave = () => {
       stopDemo();
       stopExplainSpeech();
-      if (midiEventSource) midiEventSource.close();
-    });
+      if (midiEventSource) {
+        midiEventSource.close();
+        midiEventSource = null;
+      }
+    };
+    window.addEventListener("beforeunload", cleanupOnLeave);
+    window.addEventListener("pagehide", cleanupOnLeave);
   }
 
   async function init() {
