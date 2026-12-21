@@ -4179,12 +4179,21 @@
       }
     };
     midiEventSource.onerror = () => {
+      if (document.visibilityState === "hidden") {
+        if (midiEventSource) {
+          try { midiEventSource.close(); } catch (_err) {}
+          midiEventSource = null;
+        }
+        return;
+      }
       if (midiEventSource && midiEventSource.readyState === EventSource.CLOSED) {
         sseReconnectTimer = window.setTimeout(() => {
           sseReconnectTimer = null;
-          connectMidiSse();
-          refreshMidiDevices({ autoConnect: true });
-        }, 1500);
+          if (document.visibilityState !== "hidden") {
+            connectMidiSse();
+            refreshMidiDevices({ autoConnect: true });
+          }
+        }, 1800);
       }
     };
   }
@@ -5101,7 +5110,17 @@
     });
 
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "hidden") {
+        // Release SSE socket immediately when tab goes to background so Chrome never exhausts its 6-socket pool!
+        if (sseReconnectTimer) {
+          window.clearTimeout(sseReconnectTimer);
+          sseReconnectTimer = null;
+        }
+        if (midiEventSource) {
+          try { midiEventSource.close(); } catch (_err) {}
+          midiEventSource = null;
+        }
+      } else if (document.visibilityState === "visible") {
         if (!midiEventSource || midiEventSource.readyState !== EventSource.OPEN) {
           connectMidiSse();
         }
@@ -5141,8 +5160,6 @@
     updateToggleVisual(els.btnReducedMotion, state.reducedMotion);
     setKeyboardHighlightMode(state.keyboardHighlightMode);
     bindEvents();
-    connectMidiSse();
-    refreshMidiDevices({ autoConnect: true });
 
     try {
       const lessonResp = await fetch("/api/lesson/first", { cache: "no-store" });
@@ -5159,6 +5176,12 @@
     } catch (err) {
       els.teacherPromptMain.textContent = `שגיאה בטעינת השיעור הראשון: ${String(err)}`;
     }
+
+    // Open MIDI SSE stream AFTER initial lesson & profile load so it never competes for startup sockets!
+    if (document.visibilityState !== "hidden") {
+      connectMidiSse();
+    }
+    refreshMidiDevices({ autoConnect: true });
   }
 
   init();

@@ -136,6 +136,9 @@ def create_mentor_web_handler(
     blocks_lock = threading.RLock()
     teacher_lock = threading.RLock()
     teacher = TeacherOrchestrator(pieces_by_id=pieces_by_id, profile_store=store)
+    sse_lock = threading.Lock()
+    active_sse_stops: list[threading.Event] = []
+    max_sse_clients = 2
     # Isolated per (profile_id, piece_id, phrase_id) so 2 learners never share test blocks!
     independent_blocks: dict[tuple[str, str, str | None], IndependentTestBlock] = {}
 
@@ -256,6 +259,11 @@ def create_mentor_web_handler(
                 except ValueError as exc:
                     self._write_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
                     return
+
+            if path == "/api/vision/face":
+                from app.web.vision_face import face_state
+                self._write_json(HTTPStatus.OK, {"face": face_state()})
+                return
 
             if path == "/api/midi/devices":
                 self._write_json(HTTPStatus.OK, bridge.list_devices())
@@ -718,21 +726,40 @@ def create_mentor_web_handler(
             self.send_header("Connection", "keep-alive")
             self.end_headers()
 
+            stop_evt = threading.Event()
+            with sse_lock:
+                active_sse_stops.append(stop_evt)
+                # Cap simultaneous SSE streams so multiple browser tabs never exhaust Chrome's 6-socket HTTP/1.1 limit!
+                while len(active_sse_stops) > max_sse_clients:
+                    oldest = active_sse_stops.pop(0)
+                    oldest.set()
+
             sub = bridge.subscribe()
+            keepalive_ticks = 0
             try:
-                while True:
+                while not stop_evt.is_set():
                     try:
-                        msg = sub.get(timeout=10.0)
+                        msg = sub.get(timeout=0.5)
+                        if stop_evt.is_set():
+                            break
                         frame = f"data: {json.dumps(msg, ensure_ascii=False)}\n\n".encode("utf-8")
                         self.wfile.write(frame)
                         self.wfile.flush()
+                        keepalive_ticks = 0
                     except queue.Empty:
-                        self.wfile.write(b": keepalive\n\n")
-                        self.wfile.flush()
+                        keepalive_ticks += 1
+                        if keepalive_ticks >= 20:
+                            self.wfile.write(b": keepalive\n\n")
+                            self.wfile.flush()
+                            keepalive_ticks = 0
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 pass
             finally:
+                with sse_lock:
+                    if stop_evt in active_sse_stops:
+                        active_sse_stops.remove(stop_evt)
                 bridge.unsubscribe(sub)
+                self.close_connection = True
 
         def _read_json_body(self) -> dict[str, Any]:
             content_length = int(self.headers.get("Content-Length", "0"))
@@ -755,18 +782,22 @@ def create_mentor_web_handler(
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+            self.close_connection = True
 
         def _write_file(self, path: Path) -> None:
             body = path.read_bytes()
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", _guess_content_type(path))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+            self.close_connection = True
 
     return MentorWebHandler
 
