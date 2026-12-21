@@ -48,7 +48,7 @@
     selectedPhraseIndex: 0,
     speed: 1.0,
     metronomeEnabled: false,
-    theme: window.localStorage.getItem("music_mentor_theme") || "dark",
+    theme: window.localStorage.getItem("music_mentor_theme_v2") || "light",
     showHebrewNames: true,
     showFingering: true,
     keyboardHighlightMode: window.localStorage.getItem("music_mentor_kbd_highlight_mode") === "current" ? "current" : "upcoming",
@@ -221,6 +221,15 @@
     btnCoachVoice: document.getElementById("btn-coach-voice"),
     btnCoachSkip: document.getElementById("btn-coach-skip"),
     // Private Lesson (Emma) UI
+    emmaStudioCard: document.getElementById("emma-studio-card"),
+    emmaMoodBadge: document.getElementById("emma-mood-badge"),
+    emmaProactiveChips: document.getElementById("emma-proactive-chips"),
+    emmaProactiveQuestion: document.getElementById("emma-proactive-question"),
+    btnProactiveYes: document.getElementById("btn-proactive-yes"),
+    btnProactiveNo: document.getElementById("btn-proactive-no"),
+    measureProgressPill: document.getElementById("measure-progress-pill"),
+    confettiLayer: document.getElementById("confetti-layer"),
+    btnPauseLabel: document.getElementById("btn-pause-label"),
     btnPrivateLesson: document.getElementById("btn-private-lesson"),
     btnPrivateLessonLabel: document.getElementById("btn-private-lesson-label"),
     privateLessonBar: document.getElementById("private-lesson-bar"),
@@ -1229,7 +1238,7 @@
     const barsPerRow = isMobile ? Math.min(2, Math.max(1, visibleBars.length)) : Math.min(4, Math.max(1, visibleBars.length));
     const rowCount = Math.ceil(visibleBars.length / barsPerRow);
 
-    const BASE_SCALE = 1.4; // 14px exact staff line spacing at 100%, 28px at 200%
+    const BASE_SCALE = 1.52; // Larger, distance-readable staff line spacing (15.2px at 100%, 30.4px at 200%)
     const totalScale = BASE_SCALE * state.zoom;
 
     const padX = 16;
@@ -1266,11 +1275,11 @@
     const showFingeringOnStaff = state.showFingering && !isBlindEvaluationMode();
     const hasMultiplePhrases = piece.phrases.length > 1;
     const isDarkNotation = state.theme === "dark" || state.highContrast;
-    const staffLineColor = state.highContrast ? "#ffffff" : isDarkNotation ? "#64748b" : "#475569";
-    const noteInkColor = state.highContrast ? "#ffffff" : isDarkNotation ? "#f1f5f9" : "#111827";
-    const noteDimColor = isDarkNotation ? "#64748b" : "#94a3b8";
-    const annotColor = state.highContrast ? "#facc15" : isDarkNotation ? "#cbd5e1" : "#334155";
-    const activeAccentColor = state.highContrast ? "#ffea00" : "#3b82f6";
+    const staffLineColor = state.highContrast ? "#ffffff" : isDarkNotation ? "#78695b" : "#8c7b6b";
+    const noteInkColor = state.highContrast ? "#ffffff" : isDarkNotation ? "#faf4eb" : "#2c221b";
+    const noteDimColor = isDarkNotation ? "#6b5d50" : "#b5a695";
+    const annotColor = state.highContrast ? "#facc15" : isDarkNotation ? "#e6d8c5" : "#5c4b3c";
+    const activeAccentColor = state.highContrast ? "#ffea00" : isDarkNotation ? "#14b8a6" : "#0f766e";
 
     context.setFillStyle(noteInkColor);
     context.setStrokeStyle(staffLineColor);
@@ -1283,14 +1292,14 @@
     const isCurrentMode = !isErrorStopped && state.keyboardHighlightMode === "current";
     const markerColor = state.highContrast
       ? "#ffea00"
-      : (isErrorStopped ? "#f59e0b" : (isCurrentMode ? "#22c55e" : (isDarkNotation ? "#38bdf8" : "#0284c7")));
+      : (isErrorStopped ? "#ea580c" : (isCurrentMode ? "#15803d" : (isDarkNotation ? "#2dd4bf" : "#0f766e")));
     const markerPillBg = state.highContrast
       ? "#ffea00"
-      : (isErrorStopped ? "#f59e0b" : (isCurrentMode ? "#16a34a" : "#0284c7"));
-    const markerPillInk = (state.highContrast || isErrorStopped) ? "#0f172a" : "#ffffff";
+      : (isErrorStopped ? "#ea580c" : (isCurrentMode ? "#15803d" : "#0f766e"));
+    const markerPillInk = state.highContrast ? "#000000" : "#ffffff";
     const markerGlowFill = state.highContrast
       ? "rgba(255, 234, 0, 0.28)"
-      : (isErrorStopped ? "rgba(245, 158, 11, 0.28)" : (isCurrentMode ? "rgba(34, 197, 94, 0.26)" : "rgba(56, 189, 248, 0.28)"));
+      : (isErrorStopped ? "rgba(234, 88, 12, 0.22)" : (isCurrentMode ? "rgba(21, 128, 61, 0.20)" : "rgba(15, 118, 110, 0.18)"));
     const targetMarkerIdx = state.isPlaying
       ? state.activeEventIndex
       : getDesiredStaffMarkerEventIndex();
@@ -1370,7 +1379,7 @@
           completedEventSet.add(scopeNotesAll[ci].event_index);
         }
       }
-      const completedNoteColor = state.highContrast ? "#4ade80" : "#22c55e";
+      const completedNoteColor = state.highContrast ? "#4ade80" : isDarkNotation ? "#4ade80" : "#15803d";
 
       const tickables = bar.events.map((ev) => {
         const staveNote = new VF.StaveNote({
@@ -1439,9 +1448,9 @@
             errRing.setAttribute("cx", String(noteX + 5));
             errRing.setAttribute("cy", String(noteY));
             errRing.setAttribute("r", "12");
-            errRing.setAttribute("fill", "rgba(239, 68, 68, 0.20)");
-            errRing.setAttribute("stroke", "#ef4444");
-            errRing.setAttribute("stroke-width", "2.2");
+            errRing.setAttribute("fill", "rgba(234, 88, 12, 0.20)");
+            errRing.setAttribute("stroke", "#ea580c");
+            errRing.setAttribute("stroke-width", "2.4");
             errRing.setAttribute("pointer-events", "none");
             overlayGroup.appendChild(errRing);
           }
@@ -1594,6 +1603,9 @@
     halo.setAttribute("cx", String(info.x));
     halo.setAttribute("cy", String(info.y));
     marker.setAttribute("visibility", "visible");
+    if (els.measureProgressPill && state.piece && info.event && typeof info.event.bar_index === "number") {
+      els.measureProgressPill.textContent = `תיבה ${info.event.bar_index + 1} מתוך ${state.piece.bar_count}`;
+    }
   }
 
   function setActiveVisual(eventIndex, pitch, labelText, barInfoText = null, finger = null) {
@@ -1928,21 +1940,131 @@
   // Private Lesson (Emma) Client Bridge — Single Authoritative Backend State
   // ---------------------------------------------------------------------------
   const PL_TURN_LABELS = {
-    IDLE: "Ready",
-    GREETING: "Emma is speaking",
-    PLAN: "Planning",
-    EXPLAIN: "Emma is explaining",
-    DEMONSTRATE: "Listen — Demonstrating",
-    READY: "Your Turn",
-    GUIDED_PLAY: "Your Turn (Guided)",
-    TARGETED_PRACTICE: "Your Turn (Focus)",
-    REVIEW: "Review",
-    INDEPENDENT_CHECK: "Independent Check (No Hints)",
-    SUMMARY: "Lesson Summary",
-    PAUSED: "Paused",
-    DISCONNECTED: "MIDI Disconnected",
-    END: "Lesson Ended",
+    IDLE: "מוכנה לנגינה",
+    GREETING: "אמה מדברת…",
+    PLAN: "מתכננת את השיעור…",
+    EXPLAIN: "אמה מסבירה…",
+    DEMONSTRATE: "אמה מדגימה…",
+    READY: "אמה מקשיבה…",
+    GUIDED_PLAY: "אמה מקשיבה…",
+    TARGETED_PRACTICE: "אמה מקשיבה (חיזוק)",
+    REVIEW: "סיכום ביניים",
+    INDEPENDENT_CHECK: "מבחן עצמאי",
+    SUMMARY: "סיכום השיעור",
+    PAUSED: "מושהה",
+    DISCONNECTED: "אורגן מנותק",
+    END: "השיעור הסתיים",
   };
+
+  function setEmmaMood(mood, statusText = null) {
+    if (els.emmaStudioCard) {
+      els.emmaStudioCard.dataset.mood = mood || "idle";
+    }
+    if (els.emmaMoodBadge) {
+      const icons = {
+        listening: "🎧",
+        demo: "♪",
+        happy: "✨",
+        mistake: "💡",
+        idle: "♪",
+      };
+      els.emmaMoodBadge.textContent = icons[mood] || "♪";
+    }
+    if (statusText && els.plTurnPill) {
+      els.plTurnPill.textContent = statusText;
+    }
+  }
+
+  function showProactiveSlowerOffer(questionText = "ננסה לאט יותר?") {
+    if (!els.emmaProactiveChips) return;
+    if (els.emmaProactiveQuestion) els.emmaProactiveQuestion.textContent = questionText;
+    els.emmaProactiveChips.hidden = false;
+  }
+
+  function hideProactiveOffer() {
+    if (els.emmaProactiveChips) els.emmaProactiveChips.hidden = true;
+  }
+
+  function launchConfettiBurst() {
+    if (!els.confettiLayer || state.reducedMotion) return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const colors = ["#0F766E", "#EA580C", "#F59E0B", "#15803D", "#14B8A6", "#FB923C"];
+    const count = 24;
+    for (let i = 0; i < count; i += 1) {
+      const piece = document.createElement("span");
+      piece.className = "confetti-piece";
+      const startX = 20 + Math.random() * 60;
+      const startY = 18 + Math.random() * 14;
+      const dx = (Math.random() - 0.5) * 260;
+      const dy = 140 + Math.random() * 220;
+      const rot = (Math.random() - 0.5) * 680;
+      piece.style.left = `${startX}vw`;
+      piece.style.top = `${startY}vh`;
+      piece.style.backgroundColor = colors[i % colors.length];
+      piece.style.setProperty("--dx", `${dx.toFixed(0)}px`);
+      piece.style.setProperty("--dy", `${dy.toFixed(0)}px`);
+      piece.style.setProperty("--rot", `${rot.toFixed(0)}deg`);
+      els.confettiLayer.appendChild(piece);
+      window.setTimeout(() => piece.remove(), 1600);
+    }
+  }
+
+  function buildMeasureSummaryHe(mistakeEventIndices = []) {
+    const scopeNotes = getScopeNotes();
+    if (!scopeNotes.length) return "";
+    const barSet = new Set(scopeNotes.map((n) => n.bar_index + 1));
+    const totalBars = barSet.size;
+    if (totalBars <= 0) return "";
+    const errIdxSet = new Set(mistakeEventIndices || []);
+    const badBars = new Set();
+    for (const n of scopeNotes) {
+      if (errIdxSet.has(n.event_index)) badBars.add(n.bar_index + 1);
+    }
+    const cleanBars = Math.max(0, totalBars - badBars.size);
+    if (badBars.size === 0) {
+      return `✨ ${totalBars} מתוך ${totalBars} תיבות נקיות לגמרי!`;
+    }
+    const hardest = [...badBars].sort((a, b) => a - b)[0];
+    return `${cleanBars} מתוך ${totalBars} תיבות נקיות · התיבה לחיזוק: תיבה ${hardest}`;
+  }
+
+  function buildHebrewEmmaCaption(pl) {
+    const st = pl.state || "READY";
+    const dec = pl.decision || {};
+    const act = dec.action || "";
+    const intent = dec.utterance_intent || "";
+    const expNote = pl.expected_note;
+    const expHe = expNote ? hebrewNameForMidi(expNote.pitch) : "";
+    const fingerPart = expNote?.fingering ? ` (אצבע ${expNote.fingering})` : "";
+
+    if (st === "GREETING") return "שלום! אני אמה. נלמד יחד את המנגינה בנחת, משפט אחרי משפט.";
+    if (st === "DEMONSTRATE" || act === "explain_then_demonstrate") {
+      return intent === "demonstrate_slow"
+        ? "הקשב להדגמה האיטית ועקוב אחרי הסמן על התווים."
+        : "הקשב קודם להדגמה — ומיד אחר כך תורך לנגן.";
+    }
+    if (act === "isolate_micro_segment") return "נתמקד לרגע במעבר הקצר הזה לאט יותר עד שירגיש טבעי.";
+    if (act === "correct_pitch") return `נעצור רגע כאן — נגן את ${expHe}${fingerPart} והמשך מיד הלאה.`;
+    if (act === "highlight_target") return `הדגשתי את הקליד ${expHe}${fingerPart} למטה. רוצה לנסות לאט יותר?`;
+    if (act === "advance_after_recovery") return expHe ? `יופי! עכשיו המשך אל ${expHe} והלאה ברצף.` : "יופי! המשך לנגן.";
+    if (intent === "hesitation") return "קח את הזמן, אין לחץ. אפשר לשמוע הדגמה נוספת או להמשיך מתי שנוח.";
+    if (st === "PAUSED") return "השיעור מושהה. לחץ ״המשך״ או רווח כשתרצה לחזור.";
+    if (st === "INDEPENDENT_CHECK") return "מבחן עצמאי ללא רמזים — נגן את כל המקטע בקצב שלך.";
+    if (st === "GUIDED_PLAY" || st === "TARGETED_PRACTICE" || st === "READY") {
+      return expHe ? `תורך! נגן את ${expHe}${fingerPart} — אמה מקשיבה לך.` : "תורך לנגן — אמה מקשיבה לך.";
+    }
+    if (st === "REVIEW" && pl.last_guided_metrics) {
+      const m = pl.last_guided_metrics;
+      const hadErr = Number(m.wrong_attempts_count || 0) > 0;
+      const errIdx = (m.mistake_details || []).map((x) => x.event_index);
+      const barSummary = buildMeasureSummaryHe(errIdx);
+      if (hadErr) {
+        return `${barSummary}. נחזור פעם אחת נקייה על המקטע לפני שנמשיך הלאה.`;
+      }
+      return `${barSummary} כל הכבוד! ממשיכים מיד לשלב הבא.`;
+    }
+    return "אמה איתך — אפשר להתחיל לנגן.";
+  }
 
   let teacherVoice = null;
 
@@ -1958,19 +2080,23 @@
             during_teacher_speech: Boolean(teacherAudio && teacherAudio.isBusy),
           });
         },
-        onStatusChange: ({ status, label, enabled, supported }) => {
+        onStatusChange: ({ status, enabled, supported }) => {
           if (!els.btnPlVoice) return;
           els.btnPlVoice.setAttribute("aria-pressed", String(Boolean(enabled)));
           els.btnPlVoice.dataset.voiceStatus = status || "off";
-          els.btnPlVoice.textContent = label || "🎙 Mic Off";
+          els.btnPlVoice.textContent = !supported
+            ? "🎙 לא זמין"
+            : enabled
+              ? "🎙 מאזין…"
+              : "🎙 מיקרופון";
           if (!supported) {
-            els.btnPlVoice.title = "Voice recognition unavailable in this browser — all buttons remain active.";
+            els.btnPlVoice.title = "זיהוי קול אינו נתמך בדפדפן זה — כל הכפתורים פעילים כרגיל.";
           }
         },
       });
       if (els.btnPlVoice && !teacherVoice.isSupported) {
-        els.btnPlVoice.textContent = "🎙 Voice N/A";
-        els.btnPlVoice.title = "Browser voice recognition unavailable — all buttons work without a microphone.";
+        els.btnPlVoice.textContent = "🎙 לא זמין";
+        els.btnPlVoice.title = "זיהוי קול אינו נתמך בדפדפן זה — כל הכפתורים פעילים כרגיל.";
       }
     }
     return teacherVoice;
@@ -2003,13 +2129,15 @@
 
     if (els.btnPrivateLesson) {
       els.btnPrivateLesson.setAttribute("aria-pressed", String(isActive));
-      els.btnPrivateLessonLabel.textContent = isActive ? "שיעור פרטי פעיל (Emma)" : "שיעור פרטי (Emma)";
+      els.btnPrivateLessonLabel.textContent = isActive ? "שיעור עם אמה פעיל" : "שיעור עם אמה";
     }
     if (els.privateLessonBar) els.privateLessonBar.hidden = !isActive;
     if (els.teacherPrompt) els.teacherPrompt.hidden = isActive;
 
     if (!isActive) {
       if (teacherVoice && teacherVoice.isEnabled) teacherVoice.disable();
+      setEmmaMood(state.mode === "wait_for_note" ? "listening" : "idle");
+      hideProactiveOffer();
       if (els.practiceActionRow) {
         els.practiceActionRow.hidden = state.mode === "demo" || state.mode === "summary";
       }
@@ -2030,33 +2158,71 @@
     els.stageSummaryView.hidden = true;
 
     const st = pl.state || "READY";
-    if (els.plTeacherName) els.plTeacherName.textContent = `🎹 ${pl.teacher_name || "Emma"}`;
+    if (els.plTeacherName) els.plTeacherName.textContent = pl.teacher_name === "Emma" ? "אמה" : (pl.teacher_name || "אמה");
     if (els.plTurnPill) {
       els.plTurnPill.dataset.state = st;
       if (st === "REVIEW" && pl.pending_auto_action === "next_unit") {
-        els.plTurnPill.textContent = "Next Step →";
+        els.plTurnPill.textContent = "ממשיכים הלאה ✨";
       } else if (st === "REVIEW" && pl.pending_auto_action === "continue_guided") {
-        els.plTurnPill.textContent = "Next Try →";
+        els.plTurnPill.textContent = "ניסיון נוסף";
       } else if (st === "REVIEW" && String(pl.pending_auto_action || "").startsWith("next_piece:")) {
-        els.plTurnPill.textContent = "Next Piece →";
+        els.plTurnPill.textContent = "ליצירה הבאה ✨";
       } else {
         els.plTurnPill.textContent = PL_TURN_LABELS[st] || st;
       }
     }
+    // Live Emma Avatar Expression & Mood
+    const decActionNow = pl.decision?.action || "";
+    const decIntentNow = pl.decision?.utterance_intent || "";
+    if (st === "DEMONSTRATE" || st === "GREETING" || st === "EXPLAIN") {
+      setEmmaMood("demo");
+      hideProactiveOffer();
+    } else if (decActionNow === "correct_pitch" || decActionNow === "highlight_target") {
+      setEmmaMood("mistake", "נתקן יחד");
+      if (decActionNow === "highlight_target") {
+        showProactiveSlowerOffer("ננסה לאט יותר?");
+      }
+    } else if (decIntentNow === "hesitation") {
+      setEmmaMood("mistake", "קח את הזמן");
+      showProactiveSlowerOffer("רוצה הדגמה איטית?");
+    } else if (decActionNow === "advance_after_recovery") {
+      setEmmaMood("happy", "כל הכבוד!");
+      hideProactiveOffer();
+    } else if (st === "REVIEW") {
+      const mRev = pl.last_guided_metrics;
+      const hadErrRev = mRev && Number(mRev.wrong_attempts_count || 0) > 0;
+      setEmmaMood(hadErrRev ? "mistake" : "happy");
+      hideProactiveOffer();
+      if (mRev && !hadErrRev) {
+        launchConfettiBurst();
+      }
+    } else if (st === "GUIDED_PLAY" || st === "TARGETED_PRACTICE" || st === "READY" || st === "INDEPENDENT_CHECK") {
+      setEmmaMood("listening");
+      if (decActionNow === "advance_silent") hideProactiveOffer();
+    } else {
+      setEmmaMood("idle");
+      hideProactiveOffer();
+    }
+
     if (els.plHintPill) {
-      const paceTag = pl.adaptation?.pace_regime === "sprint" ? " · Sprint" : pl.adaptation?.pace_regime === "recovery_needed" ? " · Gentle" : "";
-      els.plHintPill.textContent = st === "INDEPENDENT_CHECK" ? "Hints: H0 (Independent)" : `Hints: ${pl.hint_level || "H3"}${paceTag}`;
+      els.plHintPill.textContent = st === "INDEPENDENT_CHECK" ? "ללא רמזים" : `רמת רמזים ${pl.hint_level || "H3"}`;
     }
     if (pl.adaptation?.energy_mode) {
       document.querySelectorAll(".pl-energy-btn").forEach((btn) => {
         btn.setAttribute("aria-pressed", String(btn.dataset.energy === pl.adaptation.energy_mode));
       });
+      const mappedDiff = st === "INDEPENDENT_CHECK"
+        ? "challenge"
+        : (pl.adaptation.energy_mode === "focused" ? "normal" : "guided");
+      document.querySelectorAll(".diff-btn").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.difficulty === mappedDiff));
+      });
     }
-    if (els.btnPlPause) {
-      els.btnPlPause.textContent = st === "PAUSED" ? "▶ Resume" : "⏸ Pause";
+    if (els.btnPauseLabel) {
+      els.btnPauseLabel.textContent = st === "PAUSED" ? "המשך" : "השהה";
     }
-    if (pl.decision?.directive?.caption_text && els.plCaption) {
-      els.plCaption.textContent = pl.decision.directive.caption_text;
+    if (els.plCaption) {
+      els.plCaption.textContent = buildHebrewEmmaCaption(pl);
     }
 
     // Sync PieceV1 & phrase strictly from authoritative active_segment
@@ -2184,29 +2350,28 @@
             .map((x) => `תו ${x.note_number} (צריך ${hebrewNameForMidi(x.expected_pitch)}, נוגן ${hebrewNameForMidi(x.played_pitch)})`)
             .join(" · ")
         : "";
+      const barSummary = buildMeasureSummaryHe(mistakes.map((x) => x.event_index));
       const autoMsg =
         pl.pending_auto_action === "next_unit"
-          ? "Emma מעבירה אותך אוטומטית לשלב הבא (אפשר ללחוץ Pause / Practice Again לעצירה)."
+          ? "אמה מעבירה אותך אוטומטית לשלב הבא…"
           : pl.pending_auto_action === "continue_guided"
             ? (hadMistakes
                 ? (mistakeWhereHe
-                    ? `הטעות זוהתה ב־${mistakeWhereHe} (מסומן באדום בחמשה) — Emma חוזרת איתך על המקטע עד לביצוע נקי.`
-                    : "הייתה טעות במקטע — Emma חוזרת איתך על אותו המקטע עד לביצוע נקי.")
-                : "Emma מתחילה מיד סבב חיזוק עם פחות רמזים…")
+                    ? `הטעות ב־${mistakeWhereHe} (מסומנת בכתום בחמשה) — אמה חוזרת איתך על המקטע עד לביצוע נקי.`
+                    : "אמה חוזרת איתך פעם אחת על המקטע עד לביצוע נקי.")
+                : "אמה מתחילה מיד סבב חיזוק עם פחות רמזים…")
             : String(pl.pending_auto_action || "").startsWith("next_piece:")
               ? (() => {
                   const npId = String(pl.pending_auto_action).split(":", 2)[1];
                   const npTitle = state.piecesMap[npId]?.title_he || npId;
-                  return `כל הכבוד! Emma מעבירה אותך אוטומטית ליצירה הבאה (${npTitle})…`;
+                  return `כל הכבוד! אמה מעבירה אותך אוטומטית ליצירה הבאה (${npTitle})…`;
                 })()
-              : "אפשר לבחור מבחן עצמאי, חזרה מודרכת, או המשך למשפט הבא.";
+              : "אפשר לבחור ניסיון לבד, חזרה נוספת או מעבר למשפט הבא.";
       setFeedback({
         tone: hadMistakes ? "warning" : "success",
-        headline: hadMistakes
-          ? (mistakeWhereHe
-              ? `טעות ב־${mistakeWhereHe} — חוזרים על המקטע עד לביצוע נקי.`
-              : `סיימת עם טעות (${m.first_pass_ratio} בפעם ראשונה) — חוזרים על המקטע עד לביצוע נקי.`)
-          : `הושלם נקי (${m.completion_ratio}) · דיוק פעם ראשונה: ${m.first_pass_percent}% (${m.first_pass_ratio})`,
+        headline: barSummary || (hadMistakes
+          ? `סיימת עם טעות (${m.first_pass_ratio} בפעם ראשונה)`
+          : `הושלם נקי (${m.completion_ratio})`),
         action: autoMsg,
       });
     } else if (st === "REVIEW" && pl.last_independent_result) {
@@ -2329,11 +2494,10 @@
         }
       }
       if (!state.privateLessonActive && els.btnPrivateLessonLabel && plan) {
-        const tName = plan.teacher_name || "Emma";
         const isContinue = Boolean(plan.has_resumable_checkpoint || plan.is_returning);
         els.btnPrivateLessonLabel.textContent = isContinue
-          ? `המשך שיעור פרטי (${tName})`
-          : `שיעור פרטי (${tName})`;
+          ? "המשך עם אמה"
+          : "שיעור עם אמה";
         if (els.btnPrivateLesson && plan.plan_summary_en) {
           els.btnPrivateLesson.title = plan.plan_summary_en;
         }
@@ -2412,8 +2576,10 @@
     state.privateLessonState = null;
     if (els.btnPrivateLesson) {
       els.btnPrivateLesson.setAttribute("aria-pressed", "false");
-      els.btnPrivateLessonLabel.textContent = "שיעור פרטי (Emma)";
+      els.btnPrivateLessonLabel.textContent = "שיעור עם אמה";
     }
+    setEmmaMood(state.mode === "wait_for_note" ? "listening" : "idle");
+    hideProactiveOffer();
     if (els.privateLessonBar) els.privateLessonBar.hidden = true;
     if (els.teacherPrompt) els.teacherPrompt.hidden = false;
     if (els.practiceActionRow) {
@@ -2506,13 +2672,14 @@
     }
 
     state.isPlaying = true;
-    els.btnPlayLabel.textContent = "עצור הדגמה";
+    els.btnPlayLabel.textContent = "עצור";
     const playIcon = els.btnPlayToggle.querySelector(".btn-icon");
     if (playIcon) playIcon.textContent = "■";
     els.btnStop.disabled = false;
     els.demoProgressWrap.hidden = false;
     els.demoProgressFill.style.width = "0%";
     els.playbackStateText.textContent = `מנגן הדגמה (${Math.round(state.speed * 100)}%)`;
+    setEmmaMood("demo", "אמה מדגימה…");
     updateTeacherPrompt();
     if (scope) announce(`מתחילה הדגמה: ${scope.title_he}`);
 
@@ -2575,7 +2742,7 @@
     const pendingResolve = demoCompletionResolver;
     demoCompletionResolver = null;
 
-    els.btnPlayLabel.textContent = "נגן הדגמה";
+    els.btnPlayLabel.textContent = "נגן";
     const playIcon = els.btnPlayToggle.querySelector(".btn-icon");
     if (playIcon) playIcon.textContent = "▶";
     els.btnStop.disabled = true;
@@ -2585,6 +2752,9 @@
     if (wasPlaying) {
       clearActiveVisual();
       els.playbackStateText.textContent = finishedNaturally ? "ההדגמה הסתיימה" : "ההדגמה נעצרה";
+      if (!state.privateLessonActive) {
+        setEmmaMood(state.mode === "wait_for_note" ? "listening" : "idle");
+      }
       if (syncDriftsMs.length > 0) {
         const sorted = [...syncDriftsMs].sort((a, b) => a - b);
         const median = sorted[Math.floor(sorted.length / 2)];
@@ -2860,7 +3030,7 @@
       if (plSt === "GREETING" || plSt === "DEMONSTRATE" || plSt === "EXPLAIN") {
         setFeedback({
           tone: "neutral",
-          headline: `נקלט ${noteHe} מהאורגן — המתן רגע לסיום ההדגמה של Emma.`,
+          headline: `נקלט ${noteHe} מהאורגן — המתן רגע לסיום ההדגמה של אמה.`,
         });
       } else if (plSt === "REVIEW" && !state.privateLessonState?.pending_auto_action) {
         const offers = state.privateLessonState?.decision?.offer_actions || [];
@@ -3000,6 +3170,7 @@
         renderStaff();
         updateStaffMarker(expected.event_index);
         if (state.noteConsecutiveWrong === 1) {
+          setEmmaMood("mistake", "נתקן יחד");
           setFeedback({
             tone: "error",
             headline: `ניגנת ${playedHe} במקום ${expected.hebrew_name_with_octave} (עצרנו כאן).`,
@@ -3011,9 +3182,11 @@
         } else if (state.noteConsecutiveWrong === 2) {
           state.hintKeyPitch = expected.pitch;
           highlightKeyboardPitch(ev.pitch, expected.pitch);
+          setEmmaMood("mistake", "נתקן יחד");
+          showProactiveSlowerOffer("ננסה לאט יותר?");
           setFeedback({
             tone: "warning",
-            headline: `טעות שנייה ברצף — הקליד הנכון (${expected.hebrew_name_with_octave}) הודגש בירוק.`,
+            headline: `טעות שנייה ברצף — הקליד הנכון (${expected.hebrew_name_with_octave}) מואר במקלדת.`,
             expected: expected.hebrew_name_with_octave,
             played: playedHe,
             action: `לחץ על הקליד המסומן ב־★ (${expected.hebrew_name}) והמשך לנגן את שאר המקטע.`,
@@ -3022,16 +3195,19 @@
         } else {
           state.hintKeyPitch = expected.pitch;
           highlightKeyboardPitch(ev.pitch, expected.pitch);
+          hideProactiveOffer();
+          setEmmaMood("demo", "אמה מדגימה…");
           const remainingIndices = scopeNotes.slice(state.waitCursor).map((n) => n.event_index);
           setFeedback({
             tone: "warning",
-            headline: `מדגים מהתו שעצרנו בו (${expected.hebrew_name_with_octave}) והתווים שאחריו.`,
+            headline: `מדגימה מהתו שעצרנו בו (${expected.hebrew_name_with_octave}) והתווים שאחריו.`,
             expected: expected.hebrew_name_with_octave,
             played: playedHe,
             action: `הקשב ונגן את ${expected.hebrew_name} ואת כל התווים הבאים אחריו.`,
           });
           startDemo(0.75, { isHint: true, eventIndices: remainingIndices }).then(() => {
             if (state.mode === "wait_for_note" && state.practiceActive) {
+              setEmmaMood("listening", "אמה מקשיבה…");
               renderStaff();
               updateStaffMarker(expected.event_index);
             }
@@ -3067,17 +3243,21 @@
         const nextSolfege = solfegeNameForMidi(nextNote.pitch);
         const nextFingerEn = nextNote.fingering ? `, finger ${nextNote.fingering}` : "";
         if (recovered) {
+          setEmmaMood("happy", "כל הכבוד!");
+          hideProactiveOffer();
           setFeedback({
             tone: "success",
             headline: `✓ תוקן! המשך עכשיו אל ${nextNote.hebrew_name_with_octave} והלאה ללא הפסקה.`,
           });
           speakCoachEnglish(`Good — next is ${nextSolfege}, keep going.`);
         } else if (fullMelody) {
+          setEmmaMood("listening", "אמה מקשיבה…");
           setFeedback({
             tone: "neutral",
             headline: "מנגן את המנגינה המלאה — המשך ברצף.",
           });
         } else {
+          setEmmaMood("listening", "אמה מקשיבה…");
           setFeedback({
             tone: "success",
             headline: `✓ נכון! ניגנת ${expected.hebrew_name_with_octave}.`,
@@ -3378,6 +3558,7 @@
           const wm = state.waitMistakes || [];
           state.lastMistakeEventIndices = new Set(wm.map((x) => x.eventIndex));
           renderStaff();
+          const barSummaryHe = buildMeasureSummaryHe(wm.map((x) => x.eventIndex));
           const whereHe = wm.length
             ? wm.slice(0, 3).map((x) => `תו ${x.noteNumber} (צריך ${x.expectedHe}, נוגן ${x.playedHe})`).join(" · ")
             : "";
@@ -3386,12 +3567,16 @@
             : wm.length > 1
               ? wm.slice(0, 3).map((x) => `note ${x.noteNumber} (${x.expectedSolfege})`).join(" and ")
               : "this section";
+          setEmmaMood("mistake", "נתקן יחד");
+          showProactiveSlowerOffer("ננסה לאט יותר?");
           setFeedback({
             tone: "warning",
-            headline: whereHe
-              ? `טעות ב־${whereHe} — חוזרים על המקטע עד לביצוע נקי.`
-              : `סיימת עם ${state.waitWrongCount} טעויות (${firstPassPct}%) — חוזרים על המקטע עד לביצוע נקי.`,
-            action: "הטעות מסומנת באדום בחמשה. לא עוברים הלאה עד שמנגנים נקי — מתחילים שוב מיד…",
+            headline: barSummaryHe
+              ? `${barSummaryHe}${whereHe ? ` (${whereHe})` : ""}`
+              : whereHe
+                ? `טעות ב־${whereHe} — חוזרים על המקטע עד לביצוע נקי.`
+                : `סיימת עם ${state.waitWrongCount} טעויות (${firstPassPct}%) — חוזרים על המקטע עד לביצוע נקי.`,
+            action: "הטעות מסומנת בכתום בחמשה. נתחיל שוב מיד לביצוע נקי…",
           });
           speakCoachEnglish(`Almost clean, with a slip on ${whereEn}. Let's play this section once more cleanly before moving on.`);
           announce("חוזרים על המקטע עד לביצוע נקי");
@@ -3406,14 +3591,18 @@
         state.lastMistakeEventIndices = new Set();
         const scopeOpts = getScopeOptions();
         const hasNextPhrase = !hasNextStep && state.selectedPhraseIndex > 0 && state.selectedPhraseIndex + 1 < scopeOpts.length;
+        const cleanBarSummary = buildMeasureSummaryHe([]);
+        setEmmaMood("happy", "כל הכבוד!");
+        hideProactiveOffer();
+        launchConfettiBurst();
         setFeedback({
           tone: "success",
-          headline: `✓ הושלם נקי! דיוק פעם ראשונה: ${firstPassPct}% (${firstPassCorrect}/${nTotal})`,
+          headline: cleanBarSummary || `✓ הושלם נקי! דיוק פעם ראשונה: ${firstPassPct}% (${firstPassCorrect}/${nTotal})`,
           action: hasNextStep
-            ? "עובר אוטומטית לשלב הבא במצב לימוד…"
+            ? "עוברים אוטומטית לשלב הבא…"
             : hasNextPhrase
-              ? "עובר אוטומטית למשפט הבא…"
-              : "כל הכבוד! סיימת את המקטע נקי — אפשר לנגן שוב מיד או להחליף מנגינה.",
+              ? "עוברים אוטומטית למשפט הבא…"
+              : "כל הכבוד! סיימת את המקטע נקי — אפשר לנגן שוב מיד או לבחור שיר אחר.",
         });
         announce("השלב הושלם בהצלחה");
         if (hasNextStep) {
@@ -4045,8 +4234,75 @@
         }
       });
     }
-    if (els.btnPlRepeat) els.btnPlRepeat.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "repeat_demo" }));
-    if (els.btnPlSlower) els.btnPlSlower.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "slower_demo" }));
+    if (els.btnPlRepeat) {
+      els.btnPlRepeat.addEventListener("click", () => {
+        hideProactiveOffer();
+        if (state.privateLessonActive) {
+          sendPrivateLessonEvent({ event_type: "repeat_demo" });
+        } else if (state.mode === "wait_for_note") {
+          startPracticeAttempt({ preserveFeedback: false, announceCoach: false });
+        } else {
+          startDemo();
+        }
+      });
+    }
+    if (els.btnPlSlower) {
+      els.btnPlSlower.addEventListener("click", () => {
+        closePopover(els.moreOptionsPopover);
+        hideProactiveOffer();
+        if (state.privateLessonActive) sendPrivateLessonEvent({ event_type: "slower_demo" });
+        else startDemo(0.6);
+      });
+    }
+    if (els.btnProactiveYes) {
+      els.btnProactiveYes.addEventListener("click", () => {
+        hideProactiveOffer();
+        if (state.privateLessonActive) sendPrivateLessonEvent({ event_type: "slower_demo" });
+        else startDemo(0.6);
+      });
+    }
+    if (els.btnProactiveNo) {
+      els.btnProactiveNo.addEventListener("click", () => {
+        hideProactiveOffer();
+      });
+    }
+    document.querySelectorAll(".diff-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const level = btn.dataset.difficulty || "guided";
+        document.querySelectorAll(".diff-btn").forEach((b) => {
+          b.setAttribute("aria-pressed", String(b.dataset.difficulty === level));
+        });
+        if (level === "guided") {
+          state.showHebrewNames = true;
+          state.showFingering = true;
+          updateToggleVisual(els.btnHebrewNames, true);
+          updateToggleVisual(els.btnFingering, true);
+          if (state.privateLessonActive) {
+            sendPrivateLessonEvent({ event_type: "set_energy_mode", energy_mode: "calm" });
+          } else {
+            setMode("wait_for_note", { fromUserClick: false });
+          }
+        } else if (level === "normal") {
+          state.showHebrewNames = true;
+          state.showFingering = false;
+          updateToggleVisual(els.btnHebrewNames, true);
+          updateToggleVisual(els.btnFingering, false);
+          if (state.privateLessonActive) {
+            sendPrivateLessonEvent({ event_type: "set_energy_mode", energy_mode: "focused" });
+          } else {
+            setMode("wait_for_note", { fromUserClick: false });
+          }
+        } else if (level === "challenge") {
+          if (state.privateLessonActive) {
+            sendPrivateLessonEvent({ event_type: "increase_challenge" });
+          } else {
+            setMode("independent_test", { fromUserClick: true });
+          }
+        }
+        renderStaff();
+        renderVirtualKeyboard();
+      });
+    });
     if (els.btnPlExplain) els.btnPlExplain.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "explain_again" }));
     if (els.btnPlFinger) els.btnPlFinger.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "ask_finger" }));
     if (els.btnPlChallenge) els.btnPlChallenge.addEventListener("click", () => sendPrivateLessonEvent({ event_type: "increase_challenge" }));
@@ -4094,8 +4350,16 @@
     }
     if (els.btnPlPause) {
       els.btnPlPause.addEventListener("click", () => {
-        const isPaused = state.privateLessonState?.state === "PAUSED";
-        sendPrivateLessonEvent({ event_type: isPaused ? "resume" : "pause" });
+        if (state.privateLessonActive) {
+          const isPaused = state.privateLessonState?.state === "PAUSED";
+          sendPrivateLessonEvent({ event_type: isPaused ? "resume" : "pause" });
+        } else if (state.isPlaying) {
+          stopDemo(false);
+        } else {
+          state.sessionTimerPaused = !state.sessionTimerPaused;
+          if (els.btnPauseLabel) els.btnPauseLabel.textContent = state.sessionTimerPaused ? "המשך" : "השהה";
+          setEmmaMood(state.sessionTimerPaused ? "idle" : "listening", state.sessionTimerPaused ? "מושהה" : "אמה מקשיבה…");
+        }
       });
     }
     if (els.btnPlSkip) {
@@ -4237,9 +4501,11 @@
     });
       if (els.themeSelect) {
         els.themeSelect.addEventListener("change", () => {
-          state.theme = els.themeSelect.value === "light" ? "light" : "dark";
-          window.localStorage.setItem("music_mentor_theme", state.theme);
+          state.theme = els.themeSelect.value === "dark" ? "dark" : "light";
+          window.localStorage.setItem("music_mentor_theme_v2", state.theme);
           document.documentElement.dataset.theme = state.theme;
+          const metaCs = document.querySelector('meta[name="color-scheme"]');
+          if (metaCs) metaCs.content = state.theme === "dark" ? "dark" : "light";
           renderStaff();
         });
       }
@@ -4299,8 +4565,14 @@
       if (event.code === "Space" || event.key === " ") {
         if (tag === "BUTTON" || tag === "A" || tag === "SUMMARY") return;
         event.preventDefault();
-        if (state.isPlaying) stopDemo();
-        else startDemo();
+        if (state.privateLessonActive) {
+          const isPaused = state.privateLessonState?.state === "PAUSED";
+          sendPrivateLessonEvent({ event_type: isPaused ? "resume" : "pause" });
+        } else if (state.isPlaying) {
+          stopDemo();
+        } else {
+          startDemo();
+        }
         return;
       }
 
@@ -4333,8 +4605,11 @@
 
   async function init() {
     document.documentElement.dataset.theme = state.theme;
+    const metaCs = document.querySelector('meta[name="color-scheme"]');
+    if (metaCs) metaCs.content = state.theme === "dark" ? "dark" : "light";
     if (els.themeSelect) els.themeSelect.value = state.theme;
     document.documentElement.dataset.reducedMotion = String(state.reducedMotion);
+    setEmmaMood("idle");
     updateToggleVisual(els.btnHebrewNames, state.showHebrewNames);
     updateToggleVisual(els.btnFingering, state.showFingering);
     updateToggleVisual(els.btnReducedMotion, state.reducedMotion);
