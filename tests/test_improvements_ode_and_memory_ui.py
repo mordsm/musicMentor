@@ -137,3 +137,52 @@ def test_yonatan_hakatan_and_twinkle_twinkle_validate_and_progress_in_private_le
     assert nxt["current_unit_id"] == "twinkle_twinkle_c_major_rh:p1"
     assert "Twinkle Twinkle Little Star" in nxt["active_segment"]["label"]
 
+
+def test_four_new_melodies_and_repeated_long_note_bounce_protection(tmp_path: Path) -> None:
+    pieces_list = list_content_pieces()
+    # Canonical Lesson 1 piece must ALWAYS remain first in catalog order
+    assert pieces_list[0].id == "mary_had_a_little_lamb_c_major_rh"
+    pieces = {p.id: p for p in pieces_list}
+
+    new_ids = (
+        "jingle_bells_c_major_rh",
+        "london_bridge_c_major_rh",
+        "when_the_saints_c_major_rh",
+        "oh_susanna_c_major_rh",
+    )
+    for pid in new_ids:
+        assert pid in pieces
+        piece = pieces[pid]
+        assert piece.bar_count == 8
+        assert piece.total_beats == 32.0
+        assert len(piece.phrases) == 4
+        assert all(60 <= n.pitch <= 72 for n in piece.note_events)
+
+    # Repeated identical notes where 2nd note is long (Yonatan HaKatan bar 1: G4(1), E4(1), E4(2)):
+    # A hardware dual-channel echo (4ms) or contact bounce (25ms) on the first E4 MUST NOT steal the second (long) E4!
+    store = ProfileStoreV1(tmp_path / "repeat_long_note.sqlite3")
+    orch = TeacherOrchestrator(pieces_by_id=pieces, profile_store=store)
+    s = orch.start_lesson("learner_1", piece_id="yonatan_hakatan_c_major_rh", start_step_id="yonatan_hakatan_c_major_rh:p1")
+    s = orch.handle_event("learner_1", {"event_type": "speech_complete", "generation_token": s["generation_token"]})
+    s = orch.handle_event("learner_1", {"event_type": "demo_complete", "generation_token": s["generation_token"]})
+
+    # Note 0: G4 (67)
+    s = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 67, "channel": 0, "host_monotonic_s": 1.000})
+    assert s["guided_progress"]["cursor"] == 1
+    # Note 1: first E4 (64, quarter)
+    s = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 64, "channel": 0, "host_monotonic_s": 1.500})
+    assert s["guided_progress"]["cursor"] == 2
+    assert s["expected_note"]["pitch"] == 64  # Still expecting the 2nd (long) E4!
+    # Dual-channel echo 4ms later on ch1 -> MUST be ignored, NOT steal the 2nd (long) E4!
+    echo = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 64, "channel": 1, "host_monotonic_s": 1.504})
+    assert echo["ignored"] is True and echo["ignore_reason"] == "hardware_bounce_or_layer_echo"
+    # Mechanical switch bounce 25ms later on ch0 -> MUST be ignored, NOT steal the 2nd (long) E4!
+    bounce = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 64, "channel": 0, "host_monotonic_s": 1.525})
+    assert bounce["ignored"] is True and bounce["ignore_reason"] == "hardware_bounce_or_layer_echo"
+    # Learner's real press on the 2nd (long) E4 350ms later -> MUST register cleanly and advance to cursor 3 (F4)!
+    real_long = orch.handle_event("learner_1", {"event_type": "note_on", "pitch": 64, "channel": 0, "host_monotonic_s": 1.850})
+    assert not real_long.get("ignored")
+    assert real_long["guided_progress"]["cursor"] == 3
+    assert real_long["expected_note"]["pitch"] == 65  # F4
+
+

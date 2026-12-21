@@ -43,6 +43,10 @@ _PIECE_ENGLISH_TITLES: dict[str, str] = {
     "ode_to_joy_c_major_rh": "Ode to Joy",
     "yonatan_hakatan_c_major_rh": "Yonatan HaKatan",
     "twinkle_twinkle_c_major_rh": "Twinkle Twinkle Little Star",
+    "jingle_bells_c_major_rh": "Jingle Bells",
+    "london_bridge_c_major_rh": "London Bridge",
+    "when_the_saints_c_major_rh": "When the Saints Go Marching In",
+    "oh_susanna_c_major_rh": "Oh! Susanna",
 }
 
 _PIECE_PROGRESSION: tuple[str, ...] = (
@@ -50,6 +54,10 @@ _PIECE_PROGRESSION: tuple[str, ...] = (
     "ode_to_joy_c_major_rh",
     "yonatan_hakatan_c_major_rh",
     "twinkle_twinkle_c_major_rh",
+    "jingle_bells_c_major_rh",
+    "london_bridge_c_major_rh",
+    "when_the_saints_c_major_rh",
+    "oh_susanna_c_major_rh",
 )
 
 
@@ -755,11 +763,15 @@ class TeacherOrchestrator:
         attempt = session.active_attempt
         assert attempt is not None and session.active_segment is not None
 
-        # Ignore spurious hardware key-contact bounce (1ms..120ms) or dual-channel layer echo (<=50ms)
-        # of the note that was JUST matched when the next expected note is a DIFFERENT pitch.
+        # Ignore spurious hardware key-contact bounce or dual-channel layer echo (<=50ms)
+        # of the note that was JUST matched.
+        # - For DIFFERENT next expected pitch: guard up to 120ms contact bounce + 50ms dual-channel echo.
+        # - For SAME next expected pitch (repeated identical notes, e.g. quarter E4 -> half E4):
+        #   STILL guard dual-channel echo (<=50ms) and ultra-short mechanical switch bounce (0.5ms..45ms)
+        #   so a single press on the first note NEVER steals the second (long) note!
         if attempt.current_pair is not None and attempt.last_matched_pitch is not None and attempt.last_matched_time_s is not None:
             _, exp_now = attempt.current_pair
-            if pitch != exp_now.pitch and pitch == attempt.last_matched_pitch:
+            if pitch == attempt.last_matched_pitch:
                 dt_prev = note_ts - attempt.last_matched_time_s
                 is_dual_ch_echo = (
                     channel is not None
@@ -767,7 +779,8 @@ class TeacherOrchestrator:
                     and channel != attempt.last_matched_channel
                     and 0.0 <= dt_prev <= 0.05
                 )
-                is_contact_bounce = 0.0005 <= dt_prev <= 0.12
+                bounce_window_s = 0.12 if pitch != exp_now.pitch else 0.045
+                is_contact_bounce = 0.0005 <= dt_prev <= bounce_window_s
                 if is_dual_ch_echo or is_contact_bounce:
                     return self.get_state(
                         session.profile_id,

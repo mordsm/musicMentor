@@ -1176,7 +1176,7 @@
     highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
   }
 
-  function flashKeyboardCorrect(pitch) {
+  function flashKeyboardCorrect(pitch, { repeatedNext = false } = {}) {
     if (typeof pitch !== "number") return;
     if (correctFlashTimer) window.clearTimeout(correctFlashTimer);
     state.correctFlashPitch = pitch;
@@ -1185,7 +1185,7 @@
       correctFlashTimer = null;
       state.correctFlashPitch = null;
       highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
-    }, 380);
+    }, repeatedNext ? 150 : 340);
   }
 
   function setKeyboardDisplayMode(mode) {
@@ -2562,7 +2562,16 @@
     }
 
     renderStaff();
-    renderVirtualKeyboard();
+    const allowKbdNames = state.showHebrewNames && !isBlindEvaluationMode();
+    if (
+      els.virtualKeyboard.children.length !== KEYBOARD_KEYS.length ||
+      els.virtualKeyboard.dataset.allowNames !== String(allowKbdNames)
+    ) {
+      renderVirtualKeyboard();
+      els.virtualKeyboard.dataset.allowNames = String(allowKbdNames);
+    } else {
+      highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
+    }
     const desiredPlMarker = getDesiredStaffMarkerEventIndex();
     if (desiredPlMarker !== null && desiredPlMarker !== undefined) {
       updateStaffMarker(desiredPlMarker);
@@ -3436,8 +3445,10 @@
       const expected = scopeNotes[state.waitCursor];
       if (!expected) return;
 
-      // Ignore spurious hardware key-contact bounce (1ms..120ms) or dual-channel echo of just-matched previous note
-      if (ev.pitch !== expected.pitch && state.lastWaitMatched && ev.pitch === state.lastWaitMatched.pitch) {
+      // Ignore spurious hardware key-contact bounce or dual-channel layer echo of the just-matched note.
+      // Even when the next expected note has the SAME pitch (e.g. quarter E4 -> half E4), filter dual-channel
+      // echo (<=50ms) and ultra-short hardware contact bounce (0.5..45ms) so Note #1 never steals Note #2!
+      if (state.lastWaitMatched && ev.pitch === state.lastWaitMatched.pitch) {
         const dtPrev = onsetS - state.lastWaitMatched.ts;
         const isDualCh =
           typeof ev.channel === "number" &&
@@ -3445,7 +3456,8 @@
           ev.channel !== state.lastWaitMatched.channel &&
           dtPrev >= 0 &&
           dtPrev <= 0.05;
-        const isBounce = dtPrev >= 0.0005 && dtPrev <= 0.12;
+        const bounceLimitS = ev.pitch !== expected.pitch ? 0.12 : 0.045;
+        const isBounce = !ev.simulated && dtPrev >= 0.0005 && dtPrev <= bounceLimitS;
         if (isDualCh || isBounce) {
           state.recordedNotes.pop();
           state.activeHeldPitches.delete(ev.pitch);
@@ -3554,13 +3566,15 @@
       state.hintKeyPitch = null;
       state.waitCursor += 1;
       state.waitStreak += 1;
-      flashKeyboardCorrect(ev.pitch);
+      const upcomingAfterMatch = scopeNotes[state.waitCursor] || null;
+      const isRepeatedPitchNext = Boolean(upcomingAfterMatch && upcomingAfterMatch.pitch === expected.pitch);
+      flashKeyboardCorrect(ev.pitch, { repeatedNext: isRepeatedPitchNext });
       updateProgressMetric();
 
       if (state.waitCursor >= scopeNotes.length) {
         finishPracticeAttempt();
       } else {
-        const nextNote = scopeNotes[state.waitCursor];
+        const nextNote = upcomingAfterMatch;
         const fullMelody = isFullMelodyActive();
         renderStaff();
         const desiredMarker = getDesiredStaffMarkerEventIndex();
@@ -3572,6 +3586,9 @@
         const nextSolfege = solfegeNameForMidi(nextNote.pitch);
         const nextFingerEn = nextNote.fingering ? `, finger ${nextNote.fingering}` : "";
         const styleCopy = getStyleCopy();
+        const repeatNoteCue = isRepeatedPitchNext
+          ? (nextNote.duration_beats >= 2 ? " (שוב · תו ארוך)" : " (שוב)")
+          : "";
         // Knowing when NOT to intervene: compact Emma to quiet listening while flowing!
         setEmmaPresence("quiet");
         if (recovered) {
@@ -3579,7 +3596,7 @@
           hideProactiveOffer();
           setFeedback({
             tone: "success",
-            headline: `✓ תוקן! המשך עכשיו אל ${nextNote.hebrew_name_with_octave} והלאה ללא הפסקה.`,
+            headline: `✓ תוקן! המשך עכשיו אל ${nextNote.hebrew_name_with_octave}${repeatNoteCue} והלאה ללא הפסקה.`,
           });
           speakCoachEnglish(`Good — next is ${nextSolfege}, keep going.`);
         } else if (state.waitStreak > 0 && state.waitStreak % 5 === 0) {
@@ -3588,7 +3605,7 @@
           setFeedback({
             tone: "success",
             headline: styleCopy.streak(state.waitStreak),
-            action: `הבא: ${nextNote.hebrew_name}`,
+            action: `הבא: ${nextNote.hebrew_name}${repeatNoteCue}`,
           });
         } else if (fullMelody) {
           setEmmaMood("listening", styleCopy.quietListen);
@@ -3601,7 +3618,7 @@
           setFeedback({
             tone: "success",
             headline: `✓ ${expected.hebrew_name_with_octave}`,
-            action: `הבא: ${nextNote.hebrew_name}`,
+            action: `הבא: ${nextNote.hebrew_name}${repeatNoteCue}`,
           });
           const isIntroStep = state.currentStepId === "step_single_note" || state.currentStepId === "step_short_seq";
           if (isIntroStep && state.waitCursor <= 2) {
@@ -4354,7 +4371,16 @@
     }
 
     renderStaff();
-    renderVirtualKeyboard();
+    const allowKbdNames = state.showHebrewNames && !isBlindEvaluationMode();
+    if (
+      els.virtualKeyboard.children.length !== KEYBOARD_KEYS.length ||
+      els.virtualKeyboard.dataset.allowNames !== String(allowKbdNames)
+    ) {
+      renderVirtualKeyboard();
+      els.virtualKeyboard.dataset.allowNames = String(allowKbdNames);
+    } else {
+      highlightKeyboardPitch(state.activePitch, state.hintKeyPitch);
+    }
     updateProgressMetric();
     announce(`עברת למצב: ${MODE_LABELS[nextMode]}`);
   }

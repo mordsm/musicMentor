@@ -33,12 +33,27 @@ def load_default_piece() -> PieceV1:
     return load_piece_file(DEFAULT_FIRST_PIECE_PATH)
 
 
+_CANONICAL_PIECE_ORDER: tuple[str, ...] = (
+    "mary_had_a_little_lamb_c_major_rh",
+    "ode_to_joy_c_major_rh",
+    "yonatan_hakatan_c_major_rh",
+    "twinkle_twinkle_c_major_rh",
+    "jingle_bells_c_major_rh",
+    "london_bridge_c_major_rh",
+    "when_the_saints_c_major_rh",
+    "oh_susanna_c_major_rh",
+)
+
+
 def list_content_pieces(directory: Path | None = None) -> tuple[PieceV1, ...]:
-    """Load and validate all PieceV1 JSON files in the content directory."""
+    """Load and validate all PieceV1 JSON files in pedagogical catalog order."""
     root = directory or DEFAULT_CONTENT_DIR
     if not root.exists():
         return ()
-    return tuple(load_piece_file(path) for path in sorted(root.glob("*.json")))
+    loaded = [load_piece_file(path) for path in sorted(root.glob("*.json"))]
+    order_index = {pid: idx for idx, pid in enumerate(_CANONICAL_PIECE_ORDER)}
+    loaded.sort(key=lambda piece: (order_index.get(piece.id, len(_CANONICAL_PIECE_ORDER)), piece.id))
+    return tuple(loaded)
 
 
 __all__ = [
