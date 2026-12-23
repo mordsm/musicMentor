@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "tech_02_c_major_scale_thumb_under_rh",
+  "revision": 1,
+  "title_he": "תרגיל 2: סולם דו מז׳ור ומעבר אגודל (1-2-3 → 1-2-3-4-5)",
+  "source": "Original Music Mentor pedagogical C-major scale and thumb-under / finger-3 cross-over lesson.",
+  "license": "CC0-1.0 (project-owned pedagogical etude)",
+  "tempo_bpm": 72,
+  "meter": [4, 4],
+  "clef": "treble",
+  "hand": "right",
+  "events": [
+    {"kind": "note", "pitch": 60, "spelling": "C4", "onset_beats": 0, "duration_beats": 1, "fingering": 1},
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 1, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 2, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 65, "spelling": "F4", "onset_beats": 3, "duration_beats": 1, "fingering": 1},
+
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 4, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 65, "spelling": "F4", "onset_beats": 5, "duration_beats": 1, "fingering": 1},
+    {"kind": "note", "pitch": 67, "spelling": "G4", "onset_beats": 6, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 65, "spelling": "F4", "onset_beats": 7, "duration_beats": 1, "fingering": 1},
+
+    {"kind": "note", "pitch": 60, "spelling": "C4", "onset_beats": 8, "duration_beats": 1, "fingering": 1},
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 9, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 10, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 65, "spelling": "F4", "onset_beats": 11, "duration_beats": 1, "fingering": 1},
+
+    {"kind": "note", "pitch": 67, "spelling": "G4", "onset_beats": 12, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 69, "spelling": "A4", "onset_beats": 13, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 71, "spelling": "B4", "onset_beats": 14, "duration_beats": 1, "fingering": 4},
+    {"kind": "note", "pitch": 72, "spelling": "C5", "onset_beats": 15, "duration_beats": 1, "fingering": 5},
+
+    {"kind": "note", "pitch": 72, "spelling": "C5", "onset_beats": 16, "duration_beats": 1, "fingering": 5},
+    {"kind": "note", "pitch": 71, "spelling": "B4", "onset_beats": 17, "duration_beats": 1, "fingering": 4},
+    {"kind": "note", "pitch": 69, "spelling": "A4", "onset_beats": 18, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 67, "spelling": "G4", "onset_beats": 19, "duration_beats": 1, "fingering": 2},
+
+    {"kind": "note", "pitch": 65, "spelling": "F4", "onset_beats": 20, "duration_beats": 1, "fingering": 1},
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 21, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 62, "spelling": "D4", "onset_beats": 22, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 60, "spelling": "C4", "onset_beats": 23, "duration_beats": 1, "fingering": 1},
+
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 24, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 65, "spelling": "F4", "onset_beats": 25, "duration_beats": 1, "fingering": 1},
+    {"kind": "note", "pitch": 67, "spelling": "G4", "onset_beats": 26, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 69, "spelling": "A4", "onset_beats": 27, "duration_beats": 1, "fingering": 3},
+
+    {"kind": "note", "pitch": 67, "spelling": "G4", "onset_beats": 28, "duration_beats": 1, "fingering": 2},
+    {"kind": "note", "pitch": 64, "spelling": "E4", "onset_beats": 29, "duration_beats": 1, "fingering": 3},
+    {"kind": "note", "pitch": 60, "spelling": "C4", "onset_beats": 30, "duration_beats": 2, "fingering": 1}
+  ],
+  "phrases": [
+    {"id": "p1", "start_beat": 0, "end_beat": 8, "title_he": "משפט 1: ציר מעבר האגודל (מי 3 ↔ פה 1)"},
+    {"id": "p2", "start_beat": 8, "end_beat": 16, "title_he": "משפט 2: סולם דו מז׳ור עולה (דו 4 עד דו 5)"},
+    {"id": "p3", "start_beat": 16, "end_beat": 24, "title_he": "משפט 3: סולם יורד (מעבר אצבע 3 מעל 1)"},
+    {"id": "p4", "start_beat": 24, "end_beat": 32, "title_he": "משפט 4: גלישה חלקה אל לה וחזרה לדו"}
+  ]
+}

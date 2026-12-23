@@ -50,6 +50,12 @@ _CANONICAL_PIECE_ORDER: tuple[str, ...] = (
     "vivaldi_spring_c_major_rh",
     "uga_uga_c_major_rh",
     "camptown_races_c_major_rh",
+    "tech_01_finger_independence_rh",
+    "tech_02_c_major_scale_thumb_under_rh",
+    "tech_03_reaching_la_stretch_shift_rh",
+    "tech_04_chords_c_f_g_am_rh",
+    "tech_05_rhythm_durations_rests_rh",
+    "tech_06_intervals_and_f_sharp_rh",
 )
 
 

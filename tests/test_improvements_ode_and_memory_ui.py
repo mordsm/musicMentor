@@ -195,3 +195,37 @@ def test_four_new_melodies_and_repeated_long_note_bounce_protection(tmp_path: Pa
     assert real_long["expected_note"]["pitch"] == 65  # F4
 
 
+def test_part2_technique_and_finger_lessons_validate() -> None:
+    pieces = {p.id: p for p in list_content_pieces()}
+    tech_ids = (
+        "tech_01_finger_independence_rh",
+        "tech_02_c_major_scale_thumb_under_rh",
+        "tech_03_reaching_la_stretch_shift_rh",
+        "tech_04_chords_c_f_g_am_rh",
+        "tech_05_rhythm_durations_rests_rh",
+        "tech_06_intervals_and_f_sharp_rh",
+    )
+    for tid in tech_ids:
+        assert tid in pieces
+        piece = pieces[tid]
+        assert piece.bar_count == 8
+        assert piece.total_beats == 32.0
+        assert len(piece.phrases) == 4
+        assert all(60 <= n.pitch <= 72 for n in piece.note_events)
+
+    # Lesson 2 teaches C4..C5 thumb-under (F4 with finger 1, C5 with finger 5)
+    scale = pieces["tech_02_c_major_scale_thumb_under_rh"]
+    assert any(n.spelling == "F4" and n.fingering == 1 for n in scale.note_events)
+    assert any(n.spelling == "C5" and n.fingering == 5 for n in scale.note_events)
+
+    # Lesson 5 includes both eighth-notes (0.5 beats) and rests
+    rhythm = pieces["tech_05_rhythm_durations_rests_rh"]
+    assert any(ev.kind == "rest" for ev in rhythm.events)
+    assert any(n.duration_beats == 0.5 for n in rhythm.note_events)
+
+    # Lesson 6 introduces first black key F#4 (MIDI 66)
+    intervals = pieces["tech_06_intervals_and_f_sharp_rh"]
+    assert any(n.pitch == 66 and n.spelling == "F#4" for n in intervals.note_events)
+
+
+

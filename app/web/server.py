@@ -223,6 +223,7 @@ def create_mentor_web_handler(
                         "bar_count": p.bar_count,
                         "note_count": len(p.note_events),
                         "is_lesson_one": p.id == "mary_had_a_little_lamb_c_major_rh",
+                        "category": "technique" if p.id.startswith("tech_") else "melody",
                     }
                     for p in primary_pieces
                 ]

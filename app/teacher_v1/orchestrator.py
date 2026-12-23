@@ -55,6 +55,12 @@ _PIECE_ENGLISH_TITLES: dict[str, str] = {
     "vivaldi_spring_c_major_rh": "Vivaldi's Spring",
     "uga_uga_c_major_rh": "Uga Uga",
     "camptown_races_c_major_rh": "Camptown Races",
+    "tech_01_finger_independence_rh": "Lesson 1: Five-Finger Independence",
+    "tech_02_c_major_scale_thumb_under_rh": "Lesson 2: C Major Scale and Thumb-Under",
+    "tech_03_reaching_la_stretch_shift_rh": "Lesson 3: Reaching La with Hand Shift",
+    "tech_04_chords_c_f_g_am_rh": "Lesson 4: Broken Chords C, Am, F, and G",
+    "tech_05_rhythm_durations_rests_rh": "Lesson 5: Rhythm, Eighth Notes, and Rests",
+    "tech_06_intervals_and_f_sharp_rh": "Lesson 6: Intervals and First Black Key F Sharp",
 }
 
 _PIECE_PROGRESSION: tuple[str, ...] = (
@@ -74,6 +80,12 @@ _PIECE_PROGRESSION: tuple[str, ...] = (
     "vivaldi_spring_c_major_rh",
     "uga_uga_c_major_rh",
     "camptown_races_c_major_rh",
+    "tech_01_finger_independence_rh",
+    "tech_02_c_major_scale_thumb_under_rh",
+    "tech_03_reaching_la_stretch_shift_rh",
+    "tech_04_chords_c_f_g_am_rh",
+    "tech_05_rhythm_durations_rests_rh",
+    "tech_06_intervals_and_f_sharp_rh",
 )
 
 

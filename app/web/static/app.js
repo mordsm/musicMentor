@@ -2731,15 +2731,53 @@
     }
   }
 
+  const TECHNIQUE_COACH_TIPS_HE = {
+    tech_01_finger_independence_rh:
+      "טיפ אצבעות: שמור על אצבעות מעוגלות ופרק כף יד רפוי — הפעל כל אצבע בנפרד, במיוחד קמיצה (4) וזרת (5).",
+    tech_02_c_major_scale_thumb_under_rh:
+      "טיפ מעבר אגודל: נגן דו(1)–רה(2)–מי(3), העבר את האגודל (1) מתחת לכף היד אל פה, ואז סול(2)–לה(3)–סי(4)–דו(5)!",
+    tech_03_reaching_la_stretch_shift_rh:
+      "טיפ הגעה ל״לה״: הזז את כף היד קליד אחד ימינה כך שאצבע 4 על סול ואצבע 5 על לה — בלי מתח בזרת.",
+    tech_04_chords_c_f_g_am_rh:
+      "טיפ אקורדים: הרגש את 4 צורות האקורדים (C, Am, F, G) בתוך כף היד — זה הבסיס לליווי שירים באורגן.",
+    tech_05_rhythm_durations_rests_rh:
+      "טיפ קצב: הפעל מטרונום! בהפסקות שחרר את הקליד לשקט נקי, ובשמיניות נגן שתי פעימות קלות על פעמה אחת.",
+    tech_06_intervals_and_f_sharp_rh:
+      "טיפ מרווחים ופה#: זהה את המרחק בין התווים בחמשה, וב־פה# לחץ בעדינות על הקליד השחור עם אצבע 3.",
+  };
+
   function populatePieceCatalog() {
     if (!els.pieceCatalogSelect || !state.lessonBundle) return;
     const catalog = state.lessonBundle.catalog || [];
     els.pieceCatalogSelect.innerHTML = "";
-    for (const item of catalog) {
-      const opt = document.createElement("option");
-      opt.value = item.id;
-      opt.textContent = item.title_he;
-      els.pieceCatalogSelect.appendChild(opt);
+    const melodies = catalog.filter((item) => item.category !== "technique");
+    const techLessons = catalog.filter((item) => item.category === "technique");
+
+    if (techLessons.length > 0) {
+      const grpMel = document.createElement("optgroup");
+      grpMel.label = `🎵 מנגינות ושירים (${melodies.length})`;
+      for (const item of melodies) {
+        const opt = document.createElement("option");
+        opt.value = item.id;
+        opt.textContent = item.title_he;
+        grpMel.appendChild(opt);
+      }
+      const grpTech = document.createElement("optgroup");
+      grpTech.label = `🎹 שיעורי אצבעות, טכניקה ויסודות (${techLessons.length})`;
+      for (const item of techLessons) {
+        const opt = document.createElement("option");
+        opt.value = item.id;
+        opt.textContent = item.title_he;
+        grpTech.appendChild(opt);
+      }
+      els.pieceCatalogSelect.append(grpMel, grpTech);
+    } else {
+      for (const item of catalog) {
+        const opt = document.createElement("option");
+        opt.value = item.id;
+        opt.textContent = item.title_he;
+        els.pieceCatalogSelect.appendChild(opt);
+      }
     }
     if (!state.selectedCatalogPieceId && catalog.length) {
       state.selectedCatalogPieceId = catalog[0].id;
@@ -2767,10 +2805,20 @@
     const pieceObj = state.piecesMap[pieceId];
     if (!pieceObj) return;
     if (els.lessonStepsBar) els.lessonStepsBar.hidden = true;
-    els.stepCounterText.textContent = `יצירה נוספת · ${pieceObj.phrases?.length || 1} משפטים`;
+    const isTech = String(pieceId).startsWith("tech_");
+    els.stepCounterText.textContent = `${isTech ? "שיעור טכניקה ואצבעות" : "יצירה נוספת"} · ${pieceObj.phrases?.length || 1} משפטים`;
     loadPieceIntoView(pieceObj, pieceObj.phrases?.[0]?.id || null);
     setMode("wait_for_note", { fromUserClick: announceStart });
-    announce(`נטענה היצירה: ${pieceObj.title_he}`);
+    const tipHe = TECHNIQUE_COACH_TIPS_HE[pieceId];
+    if (tipHe) {
+      setEmmaPresence("prominent");
+      if (els.teacherPromptSub) els.teacherPromptSub.textContent = tipHe;
+      setFeedback({ tone: "neutral", headline: pieceObj.title_he, action: tipHe });
+    }
+    if (els.journeyMilestonePill && isTech) {
+      els.journeyMilestonePill.textContent = "🎹 אימון טכניקה ואצבעות";
+    }
+    announce(`נטען: ${pieceObj.title_he}`);
   }
 
   async function refreshPrivateLessonPlan(profileId = state.activeProfileId) {
