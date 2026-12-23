@@ -42,6 +42,14 @@ _CANONICAL_PIECE_ORDER: tuple[str, ...] = (
     "london_bridge_c_major_rh",
     "when_the_saints_c_major_rh",
     "oh_susanna_c_major_rh",
+    "aura_lee_c_major_rh",
+    "old_macdonald_c_major_rh",
+    "row_your_boat_c_major_rh",
+    "go_tell_aunt_rhody_c_major_rh",
+    "new_world_symphony_c_major_rh",
+    "vivaldi_spring_c_major_rh",
+    "uga_uga_c_major_rh",
+    "camptown_races_c_major_rh",
 )
 
 

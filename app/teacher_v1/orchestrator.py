@@ -47,6 +47,14 @@ _PIECE_ENGLISH_TITLES: dict[str, str] = {
     "london_bridge_c_major_rh": "London Bridge",
     "when_the_saints_c_major_rh": "When the Saints Go Marching In",
     "oh_susanna_c_major_rh": "Oh! Susanna",
+    "aura_lee_c_major_rh": "Aura Lee",
+    "old_macdonald_c_major_rh": "Old MacDonald",
+    "row_your_boat_c_major_rh": "Row, Row, Row Your Boat",
+    "go_tell_aunt_rhody_c_major_rh": "Go Tell Aunt Rhody",
+    "new_world_symphony_c_major_rh": "New World Symphony",
+    "vivaldi_spring_c_major_rh": "Vivaldi's Spring",
+    "uga_uga_c_major_rh": "Uga Uga",
+    "camptown_races_c_major_rh": "Camptown Races",
 }
 
 _PIECE_PROGRESSION: tuple[str, ...] = (
@@ -58,6 +66,14 @@ _PIECE_PROGRESSION: tuple[str, ...] = (
     "london_bridge_c_major_rh",
     "when_the_saints_c_major_rh",
     "oh_susanna_c_major_rh",
+    "aura_lee_c_major_rh",
+    "old_macdonald_c_major_rh",
+    "row_your_boat_c_major_rh",
+    "go_tell_aunt_rhody_c_major_rh",
+    "new_world_symphony_c_major_rh",
+    "vivaldi_spring_c_major_rh",
+    "uga_uga_c_major_rh",
+    "camptown_races_c_major_rh",
 )
 
 
