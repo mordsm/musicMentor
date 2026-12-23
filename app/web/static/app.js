@@ -225,6 +225,7 @@
     btnMidiConnect: document.getElementById("btn-midi-connect"),
     btnMidiDisconnect: document.getElementById("btn-midi-disconnect"),
     midiStatusPill: document.getElementById("midi-status-pill"),
+    midiLiveLog: document.getElementById("midi-live-log"),
     btnPlayToggle: document.getElementById("btn-play-toggle"),
     btnPlayLabel: document.getElementById("btn-play-label"),
     btnPlaySlow: document.getElementById("btn-play-slow"),
@@ -3312,9 +3313,23 @@
     }
   }
 
+  const midiLiveLogLines = [];
+
+  function appendMidiLiveLog(ev, noteHe) {
+    if (!els.midiLiveLog) return;
+    const chDisplay = typeof ev.channel === "number" ? ev.channel + 1 : 1;
+    const velDisplay = typeof ev.velocity === "number" ? ev.velocity : "?";
+    const src = ev.simulated ? "virtual" : (ev.source || "midi");
+    const ts = new Date().toLocaleTimeString("en-GB", { hour12: false });
+    midiLiveLogLines.unshift(`${ts} | ${noteHe} (MIDI ${ev.pitch}) | vel=${velDisplay} | ch=${chDisplay} | ${src}`);
+    if (midiLiveLogLines.length > 12) midiLiveLogLines.length = 12;
+    els.midiLiveLog.textContent = midiLiveLogLines.join("\n");
+  }
+
   function handleIncomingNoteOn(ev) {
     // Always show real hardware MIDI activity on keyboard + status pill immediately (even during Private Lesson!)
     const noteHe = hebrewNameForMidi(ev.pitch);
+    appendMidiLiveLog(ev, noteHe);
     const nowMs = performance.now();
     const lastFlash = state.lastVisualFlashByPitch.get(ev.pitch) || 0;
     if (nowMs - lastFlash > 60) {
@@ -3470,6 +3485,9 @@
         state.noteConsecutiveWrong += 1;
         state.waitStreak = 0;
         const playedHe = hebrewNameForMidi(ev.pitch);
+        const playedDetail = !ev.simulated
+          ? `${playedHe} (MIDI ${ev.pitch} · ערוץ ${(typeof ev.channel === "number" ? ev.channel + 1 : 1)})`
+          : playedHe;
         const playedSolfege = solfegeNameForMidi(ev.pitch);
         const expectedSolfege = solfegeNameForMidi(expected.pitch);
         if (state.noteConsecutiveWrong === 1) {
@@ -3512,7 +3530,7 @@
             tone: "error",
             headline: `${styleCopy.mistake(expected.hebrew_name_with_octave)}${recurringTransMsg}`,
             expected: expected.hebrew_name_with_octave,
-            played: playedHe,
+            played: playedDetail,
             action: `זוז ${dirHe} אל ${expected.hebrew_name_with_octave} והמשך מיד הלאה.`,
           });
           speakCoachEnglish(`That was ${playedSolfege}. Play ${expectedSolfege} ${dirEn}${fingerEn}, then keep going.`);

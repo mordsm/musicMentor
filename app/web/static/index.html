@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=Rubik:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="/static/app.css?v=29">
+  <link rel="stylesheet" href="/static/app.css?v=30">
 </head>
 <body>
   <a href="#main-content" class="skip-link visually-hidden">דלג לאזור הנגינה</a>
@@ -712,10 +712,10 @@
           </div>
 
           <div class="drawer-field">
-            <label for="midi-channel-select">ערוץ MIDI</label>
+            <label for="midi-channel-select">ערוץ MIDI (מומלץ ״ערוץ 1״ אם האורגן שולח ליווי)</label>
             <select id="midi-channel-select" class="control-select">
-              <option value="" selected>כל הערוצים</option>
-              <option value="0">ערוץ 1</option>
+              <option value="" selected>כל הערוצים (ללא ערוץ תופים 10)</option>
+              <option value="0">ערוץ 1 (מלודיה ראשית — מומלץ)</option>
               <option value="1">ערוץ 2</option>
               <option value="2">ערוץ 3</option>
               <option value="3">ערוץ 4</option>
@@ -727,6 +727,11 @@
             <button type="button" id="btn-midi-connect" class="btn-studio btn-primary" disabled>חבר התקן</button>
             <button type="button" id="btn-midi-disconnect" class="btn-studio btn-danger" disabled>נתק</button>
           </div>
+
+          <details class="drawer-details">
+            <summary>יומן קלט MIDI חי (12 אירועים אחרונים לאבחון)</summary>
+            <pre id="midi-live-log" dir="ltr" style="margin:8px 0 0;padding:8px;border-radius:10px;background:var(--surface-elevated);font-size:0.82rem;max-height:170px;overflow:auto;white-space:pre-wrap;">— ממתין לקלט מהאורגן —</pre>
+          </details>
 
           <details class="drawer-details sim-details">
             <summary>סימולציית MIDI לבדיקה ללא אורגן (אינו אימות חומרה)</summary>
@@ -887,9 +892,9 @@
   </dialog>
 
   <script src="/static/vendor/vexflow.js"></script>
-  <script src="/static/teacher_audio.js?v=29"></script>
-  <script src="/static/teacher_voice.js?v=29"></script>
-  <script src="/static/app.js?v=29"></script>
+  <script src="/static/teacher_audio.js?v=30"></script>
+  <script src="/static/teacher_voice.js?v=30"></script>
+  <script src="/static/app.js?v=30"></script>
   <script src="/static/face-status.js?v=2"></script>
 </body>
 </html>

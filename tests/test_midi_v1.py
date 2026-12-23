@@ -86,6 +86,13 @@ def test_normalizer_filters_realtime_control_and_normalizes_vel0_to_note_off() -
     assert norm.filtered_control_count == 3
     assert norm.filtered_channel_count == 1
 
+    # Default normalizer (all channels) MUST ignore GM percussion channel 10 (0-indexed 9)
+    # so organ drum/rhythm packets (e.g. MIDI 60 = C4 Bongo) never inject phantom "Do" notes!
+    norm_all = MidiStreamNormalizer()
+    assert norm_all.process_packet([0x99, 60, 100, 0], 100, 0.10) is None
+    assert norm_all.filtered_channel_count == 1
+    assert norm_all.process_packet([0x90, 65, 95, 0], 120, 0.12) is not None
+
 
 def test_normalizer_handles_overlap_rapid_repeat_within_80ms_and_same_timestamp() -> None:
     norm = MidiStreamNormalizer()

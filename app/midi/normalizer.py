@@ -63,6 +63,7 @@ class MidiStreamNormalizer:
         self,
         *,
         allowed_channels: set[int] | None = None,
+        ignore_percussion_channel: bool = True,
         source: str = "pygame_midi",
         simulated: bool = False,
     ) -> None:
@@ -71,6 +72,7 @@ class MidiStreamNormalizer:
                 if not isinstance(ch, int) or isinstance(ch, bool) or not 0 <= ch <= 15:
                     raise ValueError(f"MIDI channel must be 0..15, got {ch!r}")
         self.allowed_channels = set(allowed_channels) if allowed_channels is not None else None
+        self.ignore_percussion_channel = bool(ignore_percussion_channel)
         self.source = source
         self.simulated = simulated
 
@@ -121,7 +123,13 @@ class MidiStreamNormalizer:
         msg_type = status & 0xF0
         channel = status & 0x0F
 
-        if self.allowed_channels is not None and channel not in self.allowed_channels:
+        if self.allowed_channels is not None:
+            if channel not in self.allowed_channels:
+                self.filtered_channel_count += 1
+                return None
+        elif self.ignore_percussion_channel and channel == 9:
+            # General MIDI Channel 10 (0-indexed 9) is percussion/drums (e.g. note 36/48/60 = C2/C3/C4);
+            # filter by default so organ rhythm/percussion never injects phantom "Do" notes!
             self.filtered_channel_count += 1
             return None
 
